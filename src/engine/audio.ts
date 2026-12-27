@@ -9,6 +9,7 @@ export interface EngineAudioUpdate {
   car: CarSpec;
   displacementCc: number;
   wheelspin?: number; // 0..1 tire screech intensity
+  boosting?: boolean; // triggers unmistakable turbo / EV surge audio swell
   muted?: boolean;
 }
 
@@ -310,6 +311,7 @@ export class LiteRaceAudioEngine {
     const throttle = Math.max(0, Math.min(1, u.throttle));
     const profile = u.soundProfile;
     const isEv = u.car.powertrain === 'ev';
+    const boostSwell = u.boosting ? 1.38 : 1.0;
 
     // Tire screech layer runs for both EV and ICE whenever wheelspin exceeds 0.12
     const spin = Math.max(0, Math.min(1, u.wheelspin ?? 0));
@@ -333,12 +335,13 @@ export class LiteRaceAudioEngine {
       this.evFilter?.frequency.setTargetAtTime(baseEvFreq * 1.35, now, 0.04);
 
       const evVol =
-        (isHyper ? 0.095 : 0.025) + throttle * (isHyper ? 0.14 : 0.045) + rpmNorm * (isHyper ? 0.08 : 0.02);
+        ((isHyper ? 0.095 : 0.025) + throttle * (isHyper ? 0.14 : 0.045) + rpmNorm * (isHyper ? 0.08 : 0.02)) *
+        (u.boosting ? 1.48 : 1.0);
       this.evGain?.gain.setTargetAtTime(evVol, now, 0.05);
 
-      // Subtle tire/air rush on EV
-      this.intakeFilter?.frequency.setTargetAtTime(550 + rpmNorm * 1400, now, 0.05);
-      this.intakeGain?.gain.setTargetAtTime(rpmNorm * (isHyper ? 0.08 : 0.035), now, 0.05);
+      // Subtle tire/air rush on EV (dramatic warp rush when boosting)
+      this.intakeFilter?.frequency.setTargetAtTime(550 + rpmNorm * 1400 + (u.boosting ? 900 : 0), now, 0.05);
+      this.intakeGain?.gain.setTargetAtTime(rpmNorm * (isHyper ? 0.08 : 0.035) + (u.boosting ? 0.11 : 0), now, 0.05);
       return;
     }
 
@@ -455,10 +458,10 @@ export class LiteRaceAudioEngine {
 
     // Filter opens smoothly with throttle load & RPM
     const filterFreq = Math.min(4800, cutoffBase + (throttle * 0.6 + rpmNorm * 0.4) * cutoffRange);
-    this.engineFilter?.frequency.setTargetAtTime(filterFreq, now, 0.035);
+    this.engineFilter?.frequency.setTargetAtTime(Math.min(5400, filterFreq * (u.boosting ? 1.3 : 1.0)), now, 0.035);
     this.enginePeak?.frequency.setTargetAtTime(peakFreq + rpmNorm * 240, now, 0.04);
     this.enginePeak?.gain.setTargetAtTime(peakGain, now, 0.04);
-    this.engineGain?.gain.setTargetAtTime(engineVol, now, 0.035);
+    this.engineGain?.gain.setTargetAtTime(Math.min(0.65, engineVol * boostSwell), now, 0.035);
 
     // Diesel rhythmic clatter LFO
     if (profile === 'turbodiesel_spool') {
@@ -491,12 +494,13 @@ export class LiteRaceAudioEngine {
     // Turbo spool whistle layer
     const showTurboWhistle =
       u.boostBar > 0.04 ||
+      Boolean(u.boosting) ||
       profile === 'big_turbo_flutter' ||
       profile === 'turbodiesel_spool';
     if (showTurboWhistle) {
-      const boostNorm = Math.min(1, u.boostBar / 1.8);
+      const boostNorm = Math.min(1.25, u.boostBar / 1.8 + (u.boosting ? 0.45 : 0));
       const whistleBoost =
-        profile === 'big_turbo_flutter' ? 1.8 : profile === 'turbodiesel_spool' ? 1.45 : 0.85;
+        profile === 'big_turbo_flutter' ? 1.8 : profile === 'turbodiesel_spool' ? 1.45 : 0.9;
       this.turboFilter?.frequency.setTargetAtTime(1900 + boostNorm * 3600 + rpmNorm * 700, now, 0.04);
       this.turboGain?.gain.setTargetAtTime(boostNorm * 0.14 * whistleBoost, now, 0.04);
     } else {

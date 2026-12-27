@@ -1,14 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   CreditCard,
-  Flame,
-  Zap,
 } from 'lucide-react';
 import type { SteeringMode } from '../types';
+import { BoostButton } from './BoostButton';
 
 interface TouchControlsProps {
   showSteering: boolean;
@@ -17,10 +16,15 @@ interface TouchControlsProps {
   showTngTap?: boolean;
   isEv: boolean;
   boostLabel: string;
+  boostCharge?: number;
+  boostActive?: boolean;
+  stagingLaunch?: boolean;
+  showStartHint?: boolean;
   onThrottle: (val: number) => void;
   onBrake: (val: number) => void;
   onSteer: (val: number) => void;
   onBoost: (active: boolean) => void;
+  onBoostTap?: () => void;
   onShiftUp: () => void;
   onShiftDown: () => void;
   onTapTng?: () => void;
@@ -33,22 +37,37 @@ export function TouchControls({
   showTngTap = false,
   isEv,
   boostLabel,
+  boostCharge = 1,
+  boostActive = false,
+  stagingLaunch = false,
+  showStartHint = true,
   onThrottle,
   onBrake,
   onSteer,
   onBoost,
+  onBoostTap,
   onShiftUp,
   onShiftDown,
   onTapTng,
 }: TouchControlsProps) {
   const [gasHeld, setGasHeld] = useState(false);
   const [brakeHeld, setBrakeHeld] = useState(false);
-  const [boostHeld, setBoostHeld] = useState(false);
   const [steerLeftHeld, setSteerLeftHeld] = useState(false);
   const [steerRightHeld, setSteerRightHeld] = useState(false);
   const [wheelAngle, setWheelAngle] = useState(0);
+  const [hintVisible, setHintVisible] = useState(showStartHint);
 
   const wheelOriginRef = useRef<{ x: number; pointerId: number } | null>(null);
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches ?? false);
+
+  useEffect(() => {
+    if (!showStartHint) return;
+    setHintVisible(true);
+    const id = window.setTimeout(() => setHintVisible(false), 3600);
+    return () => window.clearTimeout(id);
+  }, [showStartHint]);
 
   const bindHold = (
     setter: (v: boolean) => void,
@@ -94,7 +113,18 @@ export function TouchControls({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-end safe-pad-bottom safe-pad-x pb-2 sm:pb-3">
-      {/* Dynamic Touch 'n Go Card Tap Prompt (used by Highway Mode Phase 4) */}
+      {/* Clean 3.5s Auto-Fading Race Start Control Hint */}
+      {hintVisible && (
+        <div className="pointer-events-none mb-2 self-center rounded-full border border-slate-600/60 bg-slate-950/82 px-3.5 py-1 text-center text-[10px] font-bold tracking-wide text-slate-100 shadow-lg backdrop-blur-md">
+          {isTouchDevice
+            ? 'Hold GAS · Tap or Hold 🔥 BOOST when glowing'
+            : showSteering
+              ? 'W / ↑ Gas · A / D Steer · SPACE / B or Click BOOST'
+              : 'W / ↑ Gas · SPACE / B or Click BOOST'}
+        </div>
+      )}
+
+      {/* Dynamic Touch 'n Go Card Tap Prompt (Highway Mode) */}
       {showTngTap && onTapTng && (
         <div className="pointer-events-auto mb-3 self-center">
           <button
@@ -111,7 +141,7 @@ export function TouchControls({
         </div>
       )}
 
-      {/* Left & Right Thumb Zones */}
+      {/* Left & Right Thumb Zones (BoostButton is ALWAYS visible on BOTH PC and Mobile/iPad!) */}
       <div className="flex items-end justify-between gap-2">
         {/* LEFT THUMB ZONE */}
         <div className="pointer-events-auto flex flex-col items-start gap-1.5">
@@ -193,8 +223,8 @@ export function TouchControls({
         </div>
 
         {/* RIGHT THUMB ZONE */}
-        <div className="pointer-events-auto flex items-end gap-2">
-          <div className="flex flex-col items-end gap-1.5">
+        <div className="pointer-events-auto flex items-end gap-2.5">
+          <div className="flex flex-col items-center gap-2">
             {showManualPaddles && (
               <button
                 type="button"
@@ -209,30 +239,22 @@ export function TouchControls({
               </button>
             )}
 
-            <button
-              type="button"
-              {...bindHold(setBoostHeld, onBoost)}
-              className={`touch-lock flex h-14 w-16 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 backdrop-blur-md transition active:scale-95 sm:h-16 sm:w-20 [@media(max-height:500px)]:h-12 [@media(max-height:500px)]:w-16 ${
-                boostHeld
-                  ? isEv
-                    ? 'border-cyan-200 bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-400/50'
-                    : 'border-amber-200 bg-gradient-to-t from-amber-500 to-rose-500 text-slate-950 shadow-lg shadow-rose-500/45'
-                  : isEv
-                    ? 'border-cyan-400/65 bg-slate-950/75 text-cyan-300'
-                    : 'border-amber-400/65 bg-slate-950/75 text-amber-300'
-              }`}
-            >
-              {isEv ? <Zap className="h-4 w-4" /> : <Flame className="h-4 w-4" />}
-              <span className="mt-0.5 text-[9px] font-black tracking-wider uppercase">
-                {boostLabel}
-              </span>
-            </button>
+            {/* Prominent Unmistakable Glowing Boost Button with SVG Radial Charge Ring */}
+            <BoostButton
+              charge={boostCharge}
+              active={boostActive}
+              isEv={isEv}
+              label={boostLabel}
+              stagingLaunch={stagingLaunch}
+              onTap={() => onBoostTap?.()}
+              onHold={onBoost}
+            />
 
             {showSteering && (
               <button
                 type="button"
                 {...bindHold(setBrakeHeld, (down) => onBrake(down ? 1 : 0))}
-                className={`touch-lock flex h-12 w-16 cursor-pointer items-center justify-center rounded-xl border-2 text-[10px] font-black uppercase backdrop-blur-md transition active:scale-95 sm:h-14 sm:w-20 [@media(max-height:500px)]:h-10 [@media(max-height:500px)]:w-16 ${
+                className={`touch-lock flex h-11 w-16 cursor-pointer items-center justify-center rounded-xl border-2 text-[10px] font-black uppercase backdrop-blur-md transition active:scale-95 sm:h-12 sm:w-20 [@media(max-height:500px)]:h-9 [@media(max-height:500px)]:w-16 ${
                   brakeHeld
                     ? 'border-rose-300 bg-rose-600/80 text-white'
                     : 'border-rose-500/55 bg-slate-950/70 text-rose-300'

@@ -20,8 +20,10 @@ import {
 } from '../engine/highwayRules';
 import { UnifiedInputManager, type CameraMode } from '../engine/input';
 import {
+  addBoostCharge,
   computeCarPerformance,
   createInitialVehicleState,
+  getBoostModeLabel,
   stepVehiclePhysics,
   type VehicleState,
 } from '../engine/physics';
@@ -104,6 +106,8 @@ export function HighwayScreen({
     fuelPct: 100,
     batteryPct: 100,
     boostBar: 0,
+    boostCharge: 1,
+    boostActive: false,
     tollDistanceM: FIRST_TOLL_M,
     tollLanes: generateTollPlazaLanes(0) as TollLaneType[],
     activeLane: 1,
@@ -336,6 +340,7 @@ export function HighwayScreen({
             throttle: snap.throttle,
             brake: snap.brake,
             boostButton: snap.boost,
+            boostTap: snap.boostTapPressed,
             shiftUp: snap.shiftUpPressed,
             shiftDown: snap.shiftDownPressed,
           },
@@ -414,7 +419,8 @@ export function HighwayScreen({
           comboTimer = 4.2;
           const pts = 150 * combo;
           score += pts;
-          setBanner(`NEAR MISS x${combo}! +${pts}`, 'cyan', 1.0);
+          state = addBoostCharge(state, 0.18);
+          setBanner(`NEAR MISS x${combo}! +${pts} · +BOOST`, 'cyan', 1.0);
         }
       }
 
@@ -435,6 +441,7 @@ export function HighwayScreen({
           curTng = res.newBalance;
           tngSpent += res.feeDeducted;
           score += res.scoreBonus;
+          state = addBoostCharge(state, 0.25);
           scene.setGateOpen(activeLane, true);
           audio.playTngBeep();
           if (res.emergencyTopUp) {
@@ -515,6 +522,8 @@ export function HighwayScreen({
         playerBoost: state.boostBar,
         playerFlame: state.flameIntensity,
         playerEvActive: evActive,
+        playerBoosting: state.boostActive,
+        playerBraking: snap.brake > 0.1,
         tollZ: nextTollZ,
         rnrZ: nextRnrZ,
         aesZ: nextAesZ,
@@ -532,6 +541,7 @@ export function HighwayScreen({
           car: playerCar,
           displacementCc: perf.effectiveDisplacementCc || playerCar.displacementCc,
           wheelspin: state.wheelspinRatio,
+          boosting: state.boostActive,
           muted: false,
         });
         if (state.bovTrigger > 0.08) {
@@ -563,6 +573,8 @@ export function HighwayScreen({
           fuelPct: state.fuelPct,
           batteryPct: state.batteryPct,
           boostBar: state.boostBar,
+          boostCharge: state.boostCharge,
+          boostActive: state.boostActive,
           tollDistanceM: Math.max(0, Math.round(distToToll)),
           tollLanes,
           activeLane,
@@ -736,7 +748,9 @@ export function HighwayScreen({
           showManualPaddles={playerTuning.manualMode}
           showTngTap={hud.showTngTap}
           isEv={isEv}
-          boostLabel={isEv ? 'SURGE' : 'BOOST'}
+          boostLabel={getBoostModeLabel(playerCar)}
+          boostCharge={hud.boostCharge}
+          boostActive={hud.boostActive}
           onThrottle={(v) => {
             audioRef.current?.unlock();
             inputRef.current?.setTouchThrottle(v);
@@ -746,6 +760,10 @@ export function HighwayScreen({
           onBoost={(b) => {
             audioRef.current?.unlock();
             inputRef.current?.setTouchBoost(b);
+          }}
+          onBoostTap={() => {
+            audioRef.current?.unlock();
+            inputRef.current?.triggerBoostTap();
           }}
           onShiftUp={() => inputRef.current?.triggerShiftUp()}
           onShiftDown={() => inputRef.current?.triggerShiftDown()}

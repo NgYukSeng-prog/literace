@@ -1,11 +1,13 @@
 import type {
   CarSpec,
+  DesignSignature,
   PaintPreset,
   PowertrainTheme,
   PowertrainType,
   SoundProfile,
   SoundProfileMeta,
   TuningConfig,
+  WheelStyle,
 } from '../types';
 
 export const ICE_SOUND_PROFILES: SoundProfileMeta[] = [
@@ -166,7 +168,7 @@ export const POWERTRAIN_THEMES: Record<PowertrainType, PowertrainTheme> = {
   },
 };
 
-export const CARS: CarSpec[] = [
+const RAW_CARS: CarSpec[] = [
   // =========================================================================
   // A. NATIONAL PETROL & CLASSIC MALAYSIAN LEGENDS (15 CARS)
   // =========================================================================
@@ -2136,6 +2138,154 @@ export const CARS: CarSpec[] = [
     },
   },
 ];
+
+export function getDesignSignatureForCar(car: CarSpec): DesignSignature {
+  switch (car.id) {
+    case 'proton-s70-na':
+      return 'proton_s70_na';
+    case 'proton-s70-rs':
+      return 'proton_s70_rs';
+    case 'proton-x50-tgdi':
+      return 'proton_x50';
+    case 'proton-x70-awd':
+      return 'proton_x70';
+    case 'proton-saga-15':
+      return 'proton_saga';
+    case 'proton-wira-gsr':
+    case 'proton-satria-neo-r3':
+      return 'proton_r3_wira';
+    case 'proton-persona-16':
+    case 'proton-iriz-16':
+      return 'proton_classic';
+    case 'perodua-myvi-15':
+      return 'perodua_myvi';
+    case 'perodua-kancil-660t':
+      return 'perodua_kancil';
+    case 'perodua-axia-10':
+    case 'perodua-bezza-13':
+    case 'perodua-ativa-10t':
+    case 'perodua-alza-15':
+      return 'perodua_modern';
+    case 'nissan-almera-10t':
+      return 'nissan_almera';
+    case 'honda-civic-fl5':
+      return 'honda_type_r';
+    case 'honda-city-15v':
+    case 'honda-city-ehev':
+    case 'honda-civic-fe':
+      return 'honda_civic_city';
+    case 'toyota-hilux-grs':
+      return 'toyota_hilux_grs';
+    case 'toyota-gr-yaris':
+    case 'toyota-gr-corolla':
+      return 'toyota_gr';
+    case 'toyota-vios-15g':
+    case 'toyota-yaris-15g':
+      return 'toyota_modern';
+    case 'mazda-3-liftback':
+      return 'mazda_kodo';
+    case 'chery-omoda-5':
+    case 'jaecoo-j7-awd':
+    case 'jaecoo-j7-phev':
+      return 'chery_jaecoo';
+    case 'vw-golf-gti-mk8':
+      return 'vw_gti';
+    case 'byd-dolphin-er':
+    case 'byd-atto-3':
+    case 'byd-seal-perf':
+    case 'byd-sealion-7':
+      return 'ev_byd';
+    case 'proton-emas-5':
+    case 'proton-emas-7':
+    case 'perodua-qve':
+      return 'ev_malaysian';
+    case 'tesla-model-3-perf':
+    case 'tesla-model-y-perf':
+      return 'ev_tesla';
+    case 'smart-1-brabus':
+    case 'zeekr-x-awd':
+      return 'ev_brabus_zeekr';
+    case 'hyundai-ioniq-5-n':
+      return 'ev_ioniq_5n';
+    default:
+      return car.powertrain === 'ev' ? 'ev_malaysian' : 'toyota_modern';
+  }
+}
+
+export function getWheelStyleForCar(car: CarSpec): WheelStyle {
+  if (car.powertrain === 'ev') return 'ev_turbine';
+  if (car.bodyType === 'pickup') return 'all_terrain';
+  if (car.bodyType === 'kei') return 'mini_classic';
+  if (
+    car.id === 'proton-s70-rs' ||
+    car.id === 'perodua-myvi-15' ||
+    car.id === 'honda-civic-fl5' ||
+    car.id === 'toyota-gr-yaris' ||
+    car.id === 'toyota-gr-corolla' ||
+    car.id === 'vw-golf-gti-mk8'
+  ) {
+    return 'y_spoke';
+  }
+  return 'five_spoke';
+}
+
+function enrichCarVisuals(car: CarSpec): CarSpec {
+  const sig = getDesignSignatureForCar(car);
+  const wheelStyle = getWheelStyleForCar(car);
+  const extra: Partial<CarSpec['visual']> = {
+    designSignature: sig,
+    wheelStyle,
+  };
+  if (car.id === 'perodua-kancil-660t') {
+    extra.hoodScoop = true;
+    extra.length = 3.395;
+    extra.width = 1.42;
+    extra.height = 1.44;
+    extra.wheelRadius = 0.255;
+  } else if (car.id === 'proton-s70-na') {
+    extra.length = 4.638;
+    extra.width = 1.822;
+    extra.height = 1.472;
+  } else if (car.id === 'proton-s70-rs') {
+    extra.length = 4.638;
+    extra.width = 1.822;
+    extra.height = 1.462;
+    extra.roofColor = '#0f172a';
+    extra.spoiler = 'lip';
+  } else if (car.id === 'proton-wira-gsr') {
+    extra.hoodScoop = true;
+  } else if (car.id === 'nissan-almera-10t') {
+    extra.floatingRoofC = true;
+    extra.length = 4.495;
+    extra.width = 1.74;
+    extra.height = 1.46;
+  } else if (car.id === 'honda-civic-fl5') {
+    extra.hoodScoop = true;
+    extra.tripleCenterExhaust = true;
+    extra.length = 4.594;
+    extra.width = 1.89;
+    extra.height = 1.407;
+  } else if (car.id === 'toyota-gr-corolla') {
+    extra.tripleCenterExhaust = true;
+  } else if (car.id === 'toyota-hilux-grs') {
+    extra.length = 5.325;
+    extra.width = 2.02;
+    extra.height = 1.865;
+  } else if (car.id === 'hyundai-ioniq-5-n') {
+    extra.length = 4.715;
+    extra.width = 1.94;
+    extra.height = 1.585;
+  }
+  return {
+    ...car,
+    visual: {
+      ...car.visual,
+      ...extra,
+    },
+  };
+}
+
+export const CARS: CarSpec[] = RAW_CARS.map(enrichCarVisuals);
 
 export const CAR_BY_ID: Record<string, CarSpec> = Object.fromEntries(
   CARS.map((car) => [car.id, car])

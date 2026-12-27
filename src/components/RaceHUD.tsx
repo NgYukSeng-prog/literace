@@ -18,6 +18,8 @@ export interface RaceHudTelemetry {
   boostBar: number;
   maxBoostBar: number;
   boostHeat: number;
+  boostCharge?: number;
+  boostActive?: boolean;
   wheelspinRatio: number;
   elapsedS: number;
   distanceM: number;
@@ -271,6 +273,9 @@ export function RaceHUD(t: RaceHudTelemetry) {
 
             {t.wheelspinRatio > 0.25 && (
               <span className="animate-pulse text-amber-300">SPIN!</span>
+            )}
+            {t.boostActive && (
+              <span className="animate-pulse text-cyan-300">BOOST!</span>
             )}
           </div>
         </div>

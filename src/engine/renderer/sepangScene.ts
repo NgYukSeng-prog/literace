@@ -5,6 +5,7 @@ import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
 import { TireSmokePool } from './particles';
+import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
 export interface SepangSceneOptions {
   container: HTMLElement;
@@ -177,6 +178,7 @@ export class SepangScene {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly playerHandle: ProceduralCarHandle;
   private readonly smokePool: TireSmokePool;
+  private readonly studioEnv: StudioEnvHandle;
   private readonly racingLineMesh: THREE.Mesh;
   private readonly resizeObserver: ResizeObserver;
 
@@ -216,6 +218,8 @@ export class SepangScene {
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.classList.add('touch-lock');
     this.container.appendChild(this.renderer.domElement);
+
+    this.studioEnv = setupStudioEnvironment(this.renderer, this.scene, options.timeOfDay);
 
     const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiInt);
     this.scene.add(hemi);
@@ -410,6 +414,8 @@ export class SepangScene {
     flameIntensity: number;
     smokeIntensity: number;
     evActiveExhaust: boolean;
+    boosting?: boolean;
+    braking?: boolean;
     dt: number;
   }): void {
     if (this.disposed) return;
@@ -419,12 +425,14 @@ export class SepangScene {
     const pz = pt.z + pt.nz * params.lateralM;
     const yaw = Math.atan2(pt.tx, pt.tz) + params.slipAngleRad;
 
+    this.playerHandle.setBraking(Boolean(params.braking));
     this.playerHandle.setRevVisuals(
       params.rpmNorm,
       params.throttle,
       params.boostBar,
       params.flameIntensity,
-      params.evActiveExhaust
+      params.evActiveExhaust,
+      Boolean(params.boosting)
     );
     this.playerHandle.group.position.set(px, 0, pz);
     this.playerHandle.group.rotation.y = yaw;
@@ -443,7 +451,7 @@ export class SepangScene {
     }
     this.smokePool.update(dt);
 
-    const fovBoost = Math.min(18, params.speedMs * 0.25);
+    const fovBoost = Math.min(24, params.speedMs * 0.25 + (params.boosting ? 8 : 0));
     if (this.cameraMode === 'hood') {
       this.camera.fov = 58 + fovBoost;
       this.camera.position.set(
@@ -484,6 +492,7 @@ export class SepangScene {
     this.playerHandle.dispose();
     this.smokePool.dispose();
     disposeObject3D(this.scene);
+    this.studioEnv.dispose();
     this.renderer.renderLists.dispose();
     this.renderer.dispose();
     const el = this.renderer.domElement;

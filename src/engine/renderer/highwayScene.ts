@@ -9,6 +9,7 @@ import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
 import { TireSmokePool } from './particles';
+import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
 export type TrafficKind = 'lorry' | 'bus' | 'sedan' | 'myvi' | 'hilux';
 
@@ -292,6 +293,7 @@ export class HighwayScene {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly playerHandle: ProceduralCarHandle;
   private readonly smokePool: TireSmokePool;
+  private readonly studioEnv: StudioEnvHandle;
   private readonly resizeObserver: ResizeObserver;
 
   private readonly playerCar: CarSpec;
@@ -351,6 +353,8 @@ export class HighwayScene {
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.classList.add('touch-lock');
     this.container.appendChild(this.renderer.domElement);
+
+    this.studioEnv = setupStudioEnvironment(this.renderer, this.scene, options.timeOfDay);
 
     const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiInt);
     this.scene.add(hemi);
@@ -637,6 +641,8 @@ export class HighwayScene {
     playerBoost: number;
     playerFlame: number;
     playerEvActive: boolean;
+    playerBoosting?: boolean;
+    playerBraking?: boolean;
     tollZ: number | null;
     rnrZ: number | null;
     aesZ: number | null;
@@ -704,12 +710,14 @@ export class HighwayScene {
     }
 
     // Player car
+    this.playerHandle.setBraking(Boolean(params.playerBraking));
     this.playerHandle.setRevVisuals(
       params.playerRpmNorm,
       params.playerThrottle,
       params.playerBoost,
       params.playerFlame,
-      params.playerEvActive
+      params.playerEvActive,
+      Boolean(params.playerBoosting)
     );
     this.playerHandle.group.position.set(playerX, 0, playerZ);
     this.playerHandle.group.rotation.y = params.playerSteerYaw;
@@ -721,10 +729,13 @@ export class HighwayScene {
     }
 
     this.smokePool.update(dt);
-    this.camShake = Math.max(0, this.camShake - dt * 0.85);
+    this.camShake = Math.max(
+      this.camShake - dt * 0.85,
+      params.playerBoosting ? 0.05 : 0
+    );
     const jx = this.camShake > 0.001 ? (Math.random() - 0.5) * this.camShake : 0;
     const jy = this.camShake > 0.001 ? (Math.random() - 0.5) * this.camShake : 0;
-    const fovBoost = Math.min(18, params.playerSpeedMs * 0.24);
+    const fovBoost = Math.min(24, params.playerSpeedMs * 0.24 + (params.playerBoosting ? 8 : 0));
 
     if (this.cameraMode === 'hood') {
       this.camera.fov = 58 + fovBoost;
@@ -761,6 +772,7 @@ export class HighwayScene {
     this.playerHandle.dispose();
     this.smokePool.dispose();
     disposeObject3D(this.scene);
+    this.studioEnv.dispose();
     this.renderer.renderLists.dispose();
     this.renderer.dispose();
     const el = this.renderer.domElement;

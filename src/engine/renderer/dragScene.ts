@@ -4,6 +4,7 @@ import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
 import { TireSmokePool } from './particles';
+import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
 export type DragTreeState = 'idle' | 'amber1' | 'amber2' | 'amber3' | 'green' | 'foul';
 
@@ -204,6 +205,7 @@ export class DragScene {
   private readonly playerHandle: ProceduralCarHandle;
   private readonly rivalHandle: ProceduralCarHandle | null = null;
   private readonly smokePool: TireSmokePool;
+  private readonly studioEnv: StudioEnvHandle;
   private readonly resizeObserver: ResizeObserver;
 
   private readonly treeBulbs: {
@@ -256,6 +258,9 @@ export class DragScene {
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.classList.add('touch-lock');
     this.container.appendChild(this.renderer.domElement);
+
+    // Studio metallic reflections
+    this.studioEnv = setupStudioEnvironment(this.renderer, this.scene, options.timeOfDay);
 
     // Lighting
     const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiInt);
@@ -552,6 +557,8 @@ export class DragScene {
     playerFlame: number;
     playerWheelspin: number;
     playerEvActive: boolean;
+    playerBoosting?: boolean;
+    playerBraking?: boolean;
     rivalZ?: number;
     rivalSpeedMs?: number;
     rivalPitch?: number;
@@ -567,12 +574,14 @@ export class DragScene {
     // Position & wheel spin — Player
     this.playerHandle.group.position.set(-2.35, 0, params.playerZ);
     this.playerHandle.group.rotation.x = params.playerPitch;
+    this.playerHandle.setBraking(Boolean(params.playerBraking));
     this.playerHandle.setRevVisuals(
       params.playerRpmNorm,
       params.playerThrottle,
       params.playerBoost,
       params.playerFlame,
-      params.playerEvActive
+      params.playerEvActive,
+      Boolean(params.playerBoosting)
     );
     this.playerHandle.group.position.x = -2.35;
     this.playerHandle.group.position.z = params.playerZ;
@@ -624,9 +633,16 @@ export class DragScene {
     this.smokePool.update(dt);
     this.camShake = Math.max(
       this.camShake - dt * 0.4,
-      params.playerFlame * 0.04 + params.playerWheelspin * 0.02 + Math.max(0, params.playerSpeedMs - 45) * 0.0005
+      params.playerFlame * 0.04 +
+        params.playerWheelspin * 0.02 +
+        (params.playerBoosting ? 0.055 : 0) +
+        Math.max(0, params.playerSpeedMs - 45) * 0.0005
     );
-    this.updateCamera(this.lastPlayerZ, this.lastPlayerSpeedMs, this.camShake);
+    this.updateCamera(
+      this.lastPlayerZ,
+      this.lastPlayerSpeedMs + (params.playerBoosting ? 24 : 0),
+      this.camShake
+    );
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -678,6 +694,7 @@ export class DragScene {
     this.rivalHandle?.dispose();
     this.smokePool.dispose();
     disposeObject3D(this.scene);
+    this.studioEnv.dispose();
     this.renderer.renderLists.dispose();
     this.renderer.dispose();
 

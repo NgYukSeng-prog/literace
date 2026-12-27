@@ -3,6 +3,8 @@ import { POWERTRAIN_THEMES } from '../../data/cars';
 import type { CarSpec, GraphicsQuality, TimeOfDay } from '../../types';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
+import { tryLoadGlbCar } from './modelLoader';
+import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
 export interface ShowcaseSceneOptions {
   container: HTMLElement;
@@ -101,10 +103,14 @@ export class ShowcaseScene {
   private readonly floorMat: THREE.MeshStandardMaterial;
   private readonly ringMat: THREE.MeshStandardMaterial;
   private readonly turretGroup: THREE.Group;
+  private readonly studioEnv: StudioEnvHandle;
   private readonly resizeObserver: ResizeObserver;
 
   private carHandle: ProceduralCarHandle | null = null;
   private currentCarId = '';
+  private currentPaintHex = '';
+  private currentPlate = '';
+  private loadGeneration = 0;
   private graphics: GraphicsQuality;
 
   private orbitYaw = 0.68;
@@ -157,6 +163,9 @@ export class ShowcaseScene {
     this.applyGraphics(options.graphics);
 
     this.container.appendChild(this.renderer.domElement);
+
+    // Studio PMREM reflections for clearcoat paint, chrome, and automotive glass
+    this.studioEnv = setupStudioEnvironment(this.renderer, this.scene, options.timeOfDay);
 
     // Lighting rig
     const preset = BACKDROPS[options.timeOfDay];
@@ -350,12 +359,15 @@ export class ShowcaseScene {
     this.rimLight.color.setHex(preset.rimColor);
     this.rimLight.intensity = preset.rimInt;
     this.floorMat.color.setHex(preset.floorColor);
+    this.studioEnv.setTimeOfDay(tod);
   }
 
   public setCar(car: CarSpec, paintHex: string, plate: string): void {
     const theme = POWERTRAIN_THEMES[car.powertrain];
     this.ringMat.color.setHex(theme.ringColor);
     this.ringMat.emissive.setHex(theme.ringColor);
+    this.currentPaintHex = paintHex;
+    this.currentPlate = plate;
 
     if (this.currentCarId === car.id && this.carHandle) {
       this.carHandle.setPaint(paintHex);
@@ -369,9 +381,27 @@ export class ShowcaseScene {
       this.carHandle = null;
     }
 
+    const gen = ++this.loadGeneration;
     this.currentCarId = car.id;
     this.carHandle = buildProceduralCar(car, paintHex, plate);
     this.turretGroup.add(this.carHandle.group);
+
+    // Optional drop-in 1:1 .glb upgrade (silently falls back to procedural car above)
+    void tryLoadGlbCar(car, paintHex, plate).then((glbHandle) => {
+      if (!glbHandle) return;
+      if (this.disposed || this.loadGeneration !== gen || this.currentCarId !== car.id) {
+        glbHandle.dispose();
+        return;
+      }
+      glbHandle.setPaint(this.currentPaintHex);
+      glbHandle.setPlate(this.currentPlate);
+      if (this.carHandle) {
+        this.turretGroup.remove(this.carHandle.group);
+        this.carHandle.dispose();
+      }
+      this.carHandle = glbHandle;
+      this.turretGroup.add(glbHandle.group);
+    });
   }
 
   public setPaint(hex: string): void {
@@ -482,6 +512,7 @@ export class ShowcaseScene {
     }
 
     disposeObject3D(this.scene);
+    this.studioEnv.dispose();
     this.renderer.renderLists.dispose();
     this.renderer.dispose();
     if (el.parentNode) {

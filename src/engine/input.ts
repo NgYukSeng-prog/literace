@@ -5,6 +5,7 @@ export interface ControlSnapshot {
   brake: number;
   steer: number;
   boost: boolean;
+  boostTapPressed: boolean;
   shiftUpPressed: boolean;
   shiftDownPressed: boolean;
   tapTngPressed: boolean;
@@ -29,6 +30,7 @@ export class UnifiedInputManager {
   private touchSteer = 0;
   private touchBoost = false;
 
+  private boostTapPending = false;
   private shiftUpPending = false;
   private shiftDownPending = false;
   private tapTngPending = false;
@@ -58,7 +60,7 @@ export class UnifiedInputManager {
       }
 
       if (!e.repeat) {
-        if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyE') {
+        if (code === 'ShiftLeft' || code === 'KeyE') {
           this.shiftUpPending = true;
         } else if (code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyQ') {
           this.shiftDownPending = true;
@@ -68,7 +70,8 @@ export class UnifiedInputManager {
           this.callbacks.onCycleCamera?.();
         } else if (code === 'KeyP' || code === 'Escape') {
           this.callbacks.onTogglePause?.();
-        } else if (code === 'Space') {
+        } else if (code === 'Space' || code === 'KeyB' || code === 'ShiftRight') {
+          this.boostTapPending = true;
           this.callbacks.onLaunchPress?.();
         }
       }
@@ -107,9 +110,15 @@ export class UnifiedInputManager {
 
   public setTouchBoost(active: boolean): void {
     if (active && !this.touchBoost) {
+      this.boostTapPending = true;
       this.callbacks.onLaunchPress?.();
     }
     this.touchBoost = active;
+  }
+
+  public triggerBoostTap(): void {
+    this.boostTapPending = true;
+    this.callbacks.onLaunchPress?.();
   }
 
   public triggerShiftUp(): void {
@@ -134,18 +143,23 @@ export class UnifiedInputManager {
     const kbRight =
       this.pressedKeys.has('KeyD') || this.pressedKeys.has('ArrowRight') ? 1 : 0;
     const kbSteer = kbRight - kbLeft;
-    const kbBoost = this.pressedKeys.has('Space');
+    const kbBoost =
+      this.pressedKeys.has('Space') ||
+      this.pressedKeys.has('KeyB') ||
+      this.pressedKeys.has('ShiftRight');
 
     const snapshot: ControlSnapshot = {
       throttle: Math.max(kbThrottle, this.touchThrottle),
       brake: Math.max(kbBrake, this.touchBrake),
       steer: kbSteer !== 0 ? kbSteer : this.touchSteer,
       boost: kbBoost || this.touchBoost,
+      boostTapPressed: this.boostTapPending,
       shiftUpPressed: this.shiftUpPending,
       shiftDownPressed: this.shiftDownPending,
       tapTngPressed: this.tapTngPending,
     };
 
+    this.boostTapPending = false;
     this.shiftUpPending = false;
     this.shiftDownPending = false;
     this.tapTngPending = false;
@@ -158,6 +172,7 @@ export class UnifiedInputManager {
     this.touchBrake = 0;
     this.touchSteer = 0;
     this.touchBoost = false;
+    this.boostTapPending = false;
     this.shiftUpPending = false;
     this.shiftDownPending = false;
     this.tapTngPending = false;

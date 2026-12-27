@@ -88,4 +88,28 @@ describe('LiteRace 42-Car Malaysian Catalog', () => {
     expect(hilux.powertrain).toBe('diesel');
     expect(hilux.bodyType).toBe('pickup');
   });
+
+  it('assigns authentic design signatures, wheel styles, and real-world proportions to all 42 cars', () => {
+    for (const car of CARS) {
+      expect(car.visual.designSignature).toBeTruthy();
+      expect(car.visual.wheelStyle).toBeTruthy();
+    }
+
+    const kancil = CAR_BY_ID['perodua-kancil-660t'];
+    const myvi = CAR_BY_ID['perodua-myvi-15'];
+    const s70Rs = CAR_BY_ID['proton-s70-rs'];
+    const hilux = CAR_BY_ID['toyota-hilux-grs'];
+    const fl5 = CAR_BY_ID['honda-civic-fl5'];
+    const almera = CAR_BY_ID['nissan-almera-10t'];
+    const ioniq5n = CAR_BY_ID['hyundai-ioniq-5-n'];
+
+    expect(kancil.visual.length).toBeLessThan(myvi.visual.length);
+    expect(myvi.visual.length).toBeLessThan(s70Rs.visual.length);
+    expect(s70Rs.visual.length).toBeLessThan(hilux.visual.length);
+    expect(kancil.visual.hoodScoop).toBe(true);
+    expect(almera.visual.floatingRoofC).toBe(true);
+    expect(fl5.visual.tripleCenterExhaust).toBe(true);
+    expect(ioniq5n.visual.designSignature).toBe('ev_ioniq_5n');
+    expect(s70Rs.visual.roofColor).toBe('#0f172a');
+  });
 });

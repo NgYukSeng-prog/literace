@@ -148,4 +148,74 @@ describe('LiteRace Physics & Tuning Engine', () => {
     expect(sawBov).toBe(true);
     expect(sawPop).toBe(true);
   });
+
+  it('activates universal Boost via single tap (2.5s surge) or hold across NA, Turbo, Hybrid, and EV', () => {
+    const ids = ['perodua-myvi-15', 'proton-s70-rs', 'honda-city-ehev', 'byd-seal-perf'];
+    for (const id of ids) {
+      const car = CAR_BY_ID[id];
+      const tuning = getDefaultTuningForCar(car);
+      const perf = computeCarPerformance(car, tuning);
+
+      let noBoost = createInitialVehicleState(perf);
+      let tapped = createInitialVehicleState(perf);
+
+      // Single tap at frame 0 (no hold) triggers sustained surge
+      tapped = stepVehiclePhysics(
+        tapped,
+        { throttle: 1, brake: 0, boostButton: false, boostTap: true },
+        car,
+        tuning,
+        perf,
+        0.04
+      );
+      noBoost = stepVehiclePhysics(
+        noBoost,
+        { throttle: 1, brake: 0, boostButton: false },
+        car,
+        tuning,
+        perf,
+        0.04
+      );
+      expect(tapped.boostActive).toBe(true);
+      expect(tapped.boostAutoTimerSec).toBeGreaterThan(2.0);
+
+      for (let i = 0; i < 45; i++) {
+        tapped = stepVehiclePhysics(
+          tapped,
+          { throttle: 1, brake: 0, boostButton: false },
+          car,
+          tuning,
+          perf,
+          0.04
+        );
+        noBoost = stepVehiclePhysics(
+          noBoost,
+          { throttle: 1, brake: 0, boostButton: false },
+          car,
+          tuning,
+          perf,
+          0.04
+        );
+      }
+
+      expect(tapped.speedMs).toBeGreaterThan(noBoost.speedMs);
+      expect(tapped.boostCharge).toBeLessThan(0.5);
+    }
+
+    // Cannot reactivate Boost when charge < 25%
+    const myvi = CAR_BY_ID['perodua-myvi-15'];
+    const mt = getDefaultTuningForCar(myvi);
+    const mp = computeCarPerformance(myvi, mt);
+    const low = { ...createInitialVehicleState(mp), boostCharge: 0.15, boostActive: false };
+    const afterTap = stepVehiclePhysics(
+      low,
+      { throttle: 1, brake: 0, boostButton: false, boostTap: true },
+      myvi,
+      mt,
+      mp,
+      0.04
+    );
+    expect(afterTap.boostActive).toBe(false);
+    expect(afterTap.boostCharge).toBeGreaterThan(0.15);
+  });
 });

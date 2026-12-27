@@ -19,6 +19,9 @@ export interface VehicleState {
   perfectShiftTimerSec: number;
   boostBar: number;
   boostHeat: number; // 0..1 (heat soak > 0.85 reduces boost)
+  boostCharge: number; // 0..1 universal Boost charge (all 42 cars)
+  boostActive: boolean;
+  boostAutoTimerSec: number; // automatic 2.5s surge on single tap/click
   batteryPct: number; // 0..100 (EV & Hybrid)
   fuelPct: number; // 0..100 (ICE / Diesel / Hybrid)
   wheelspinRatio: number; // 0..1
@@ -37,6 +40,7 @@ export interface VehicleInput {
   throttle: number; // 0..1
   brake: number; // 0..1
   boostButton: boolean;
+  boostTap?: boolean;
   shiftUp?: boolean;
   shiftDown?: boolean;
 }
@@ -62,6 +66,9 @@ export function createInitialVehicleState(perf: BasePerformance): VehicleState {
     perfectShiftTimerSec: 0,
     boostBar: perf.isSupercharged ? perf.maxBoostBar * 0.25 : 0,
     boostHeat: 0,
+    boostCharge: 1.0,
+    boostActive: false,
+    boostAutoTimerSec: 0,
     batteryPct: 100,
     fuelPct: 100,
     wheelspinRatio: 0,
@@ -107,9 +114,30 @@ export function stepVehiclePhysics(
     flameIntensity: Math.max(0, state.flameIntensity - dt * 4.5),
     shiftCooldownSec: Math.max(0, state.shiftCooldownSec - dt),
     perfectShiftTimerSec: Math.max(0, state.perfectShiftTimerSec - dt),
+    boostAutoTimerSec: Math.max(0, state.boostAutoTimerSec - dt),
     simulatedEShiftKick: Math.max(0, state.simulatedEShiftKick - dt * 5),
     prevThrottle: throttle,
   };
+
+  // Universal Tap-or-Hold Boost logic (works on ALL 42 cars!)
+  if (input.boostTap && next.boostCharge >= 0.25) {
+    next.boostAutoTimerSec = 2.5;
+  }
+  const canContinueBoost = state.boostActive || next.boostCharge >= 0.25;
+  const wantBoost =
+    next.boostAutoTimerSec > 0 || (input.boostButton && canContinueBoost);
+  if (wantBoost && next.boostCharge > 0.01) {
+    next.boostActive = true;
+    next.boostCharge = Math.max(0, next.boostCharge - 0.34 * dt);
+    if (next.boostCharge <= 0.01) {
+      next.boostActive = false;
+      next.boostAutoTimerSec = 0;
+    }
+    next.flameIntensity = Math.max(next.flameIntensity, 0.9);
+  } else {
+    next.boostActive = false;
+    next.boostCharge = Math.min(1, next.boostCharge + 0.145 * dt);
+  }
 
   const isEv = car.powertrain === 'ev';
   const maxGear = perf.gearRatios.length;
@@ -192,7 +220,7 @@ export function stepVehiclePhysics(
   } else if (perf.hasTurbo) {
     const overThreshold = next.rpm >= perf.spoolThresholdRpm;
     const heatSoakPenalty = next.boostHeat > 0.85 ? 1 - ((next.boostHeat - 0.85) / 0.15) * 0.25 : 1;
-    const overboost = input.boostButton ? 1.15 : 1.0;
+    const overboost = next.boostActive ? 1.18 : 1.0;
     const targetBoost =
       throttle > 0.15 && overThreshold
         ? perf.maxBoostBar * throttle * overboost * heatSoakPenalty
@@ -231,7 +259,7 @@ export function stepVehiclePhysics(
   // Compute drive torque & force at wheels
   const shiftCut = next.shiftCooldownSec > 0 && maxGear > 1 ? 0.15 : 1.0;
   const perfectBonus = next.perfectShiftTimerSec > 0 ? 1.12 : 1.0;
-  const overboostMult = input.boostButton && isEv ? 1.15 : input.boostButton ? 1.08 : 1.0;
+  const overboostMult = next.boostActive ? 1.24 : 1.0;
 
   const rawTorqueNm = evaluateTorqueCurveNm(
     car,
@@ -260,9 +288,11 @@ export function stepVehiclePhysics(
         overboostMult) /
       wheelR;
 
-  // Traction cap with weight transfer & drivetrain grip
+  // Traction cap with weight transfer & drivetrain grip (Boost engages launch traction control!)
   const normalForce = perf.curbWeightKg * GRAVITY;
-  const gripLimitN = normalForce * perf.tireMu * getTractionFactor(perf.effectiveDrivetrain);
+  const boostGripMult = next.boostActive ? 1.2 : 1.0;
+  const gripLimitN =
+    normalForce * perf.tireMu * getTractionFactor(perf.effectiveDrivetrain) * boostGripMult;
   let driveForceN = wheelForceRaw;
 
   if (wheelForceRaw > gripLimitN && gripLimitN > 0) {
@@ -515,4 +545,20 @@ export function computeCarPerformance(car: CarSpec, tuning: TuningConfig): Compu
   }
   perfCache.set(key, full);
   return full;
+}
+
+export function addBoostCharge(state: VehicleState, delta: number): VehicleState {
+  return {
+    ...state,
+    boostCharge: Math.max(0, Math.min(1, state.boostCharge + delta)),
+  };
+}
+
+export function getBoostModeLabel(car: CarSpec): string {
+  if (car.powertrain === 'ev') {
+    return car.hasSimulatedEShift ? 'N-GRIN BOOST' : 'SPORT+ BOOST';
+  }
+  if (car.powertrain === 'hybrid') return 'E-BOOST';
+  if (car.powertrain === 'petrol_turbo' || car.powertrain === 'diesel') return 'OVERBOOST';
+  return 'NITRO SURGE';
 }

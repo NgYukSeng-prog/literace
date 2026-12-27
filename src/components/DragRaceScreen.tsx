@@ -13,6 +13,7 @@ import { UnifiedInputManager, type CameraMode } from '../engine/input';
 import {
   computeCarPerformance,
   createInitialVehicleState,
+  getBoostModeLabel,
   stepFreeRevPhysics,
   stepVehiclePhysics,
   type VehicleState,
@@ -107,6 +108,8 @@ export function DragRaceScreen({
     boostBar: 0,
     maxBoostBar: Math.max(0.5, playerPerf.maxBoostBar),
     boostHeat: 0,
+    boostCharge: 1,
+    boostActive: false,
     wheelspinRatio: 0,
     elapsedS: 0,
     distanceM: 0,
@@ -430,6 +433,7 @@ export function DragRaceScreen({
             throttle: effectiveThrottle,
             brake: snap.brake,
             boostButton: snap.boost,
+            boostTap: snap.boostTapPressed,
             shiftUp: snap.shiftUpPressed,
             shiftDown: snap.shiftDownPressed,
           },
@@ -512,6 +516,8 @@ export function DragRaceScreen({
         playerFlame: playerState.flameIntensity,
         playerWheelspin: playerState.wheelspinRatio,
         playerEvActive: evActive,
+        playerBoosting: playerState.boostActive,
+        playerBraking: snap.brake > 0.1,
         rivalZ: rivalState?.distanceM,
         rivalSpeedMs: rivalState?.speedMs,
         rivalPitch: rivalState ? -Math.max(-0.04, Math.min(0.05, rivalState.accelMs2 * 0.004)) : 0,
@@ -530,6 +536,7 @@ export function DragRaceScreen({
           car: playerCar,
           displacementCc: playerPerf.effectiveDisplacementCc || playerCar.displacementCc,
           wheelspin: playerState.wheelspinRatio,
+          boosting: playerState.boostActive,
           muted: false,
         });
         if (playerState.bovTrigger > 0.08) {
@@ -578,6 +585,8 @@ export function DragRaceScreen({
           boostBar: playerState.boostBar,
           maxBoostBar: Math.max(0.5, playerPerf.maxBoostBar),
           boostHeat: playerState.boostHeat,
+          boostCharge: playerState.boostCharge,
+          boostActive: playerState.boostActive,
           wheelspinRatio: playerState.wheelspinRatio,
           elapsedS: raceElapsed,
           distanceM: playerState.distanceM,
@@ -657,11 +666,18 @@ export function DragRaceScreen({
           steeringMode={steeringMode}
           showManualPaddles={playerTuning.manualMode}
           isEv={playerCar.powertrain === 'ev'}
-          boostLabel={hud.stagingActive ? 'LAUNCH' : playerCar.powertrain === 'ev' ? 'SURGE' : 'BOOST'}
+          boostLabel={hud.stagingActive ? 'LAUNCH' : getBoostModeLabel(playerCar)}
+          boostCharge={hud.boostCharge}
+          boostActive={hud.boostActive}
+          stagingLaunch={hud.stagingActive}
           onThrottle={handleTouchThrottle}
           onBrake={(val) => inputRef.current?.setTouchBrake(val)}
           onSteer={(val) => inputRef.current?.setTouchSteer(val)}
           onBoost={handleTouchBoost}
+          onBoostTap={() => {
+            audioRef.current?.unlock();
+            inputRef.current?.triggerBoostTap();
+          }}
           onShiftUp={() => inputRef.current?.triggerShiftUp()}
           onShiftDown={() => inputRef.current?.triggerShiftDown()}
         />

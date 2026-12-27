@@ -47,6 +47,39 @@ export type GrilleStyle = 'slat' | 'mesh' | 'ev_closed' | 'rugged';
 
 export type SpoilerStyle = 'none' | 'lip' | 'roof' | 'gt';
 
+export type WheelStyle =
+  | 'five_spoke'
+  | 'y_spoke'
+  | 'ev_turbine'
+  | 'mini_classic'
+  | 'all_terrain';
+
+export type DesignSignature =
+  | 'proton_s70_na'
+  | 'proton_s70_rs'
+  | 'proton_x50'
+  | 'proton_x70'
+  | 'proton_saga'
+  | 'proton_classic'
+  | 'proton_r3_wira'
+  | 'perodua_myvi'
+  | 'perodua_kancil'
+  | 'perodua_modern'
+  | 'nissan_almera'
+  | 'honda_civic_city'
+  | 'honda_type_r'
+  | 'toyota_hilux_grs'
+  | 'toyota_gr'
+  | 'toyota_modern'
+  | 'mazda_kodo'
+  | 'chery_jaecoo'
+  | 'vw_gti'
+  | 'ev_byd'
+  | 'ev_malaysian'
+  | 'ev_tesla'
+  | 'ev_brabus_zeekr'
+  | 'ev_ioniq_5n';
+
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
@@ -75,6 +108,11 @@ export interface CarVisualProfile {
   caliperColor: string;
   accentColor: string;
   roofColor?: string;
+  designSignature?: DesignSignature;
+  wheelStyle?: WheelStyle;
+  hoodScoop?: boolean;
+  floatingRoofC?: boolean;
+  tripleCenterExhaust?: boolean;
 }
 
 export interface CarSpec {
@@ -107,6 +145,7 @@ export interface CarSpec {
   defaultColor: string;
   defaultPlate: string;
   hasSimulatedEShift?: boolean;
+  glbUrl?: string;
   visual: CarVisualProfile;
 }
 

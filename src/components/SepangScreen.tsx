@@ -6,6 +6,7 @@ import { UnifiedInputManager, type CameraMode } from '../engine/input';
 import {
   computeCarPerformance,
   createInitialVehicleState,
+  getBoostModeLabel,
   stepVehiclePhysics,
   type VehicleState,
 } from '../engine/physics';
@@ -89,6 +90,8 @@ export function SepangScreen({
     speedKmh: 0,
     gear: 1,
     boostBar: 0,
+    boostCharge: 1,
+    boostActive: false,
     onGravel: false,
     onKerb: false,
     zone: 'fast' as 'fast' | 'medium' | 'brake',
@@ -234,6 +237,7 @@ export function SepangScreen({
           throttle: snap.throttle,
           brake: snap.brake,
           boostButton: snap.boost,
+          boostTap: snap.boostTapPressed,
           shiftUp: snap.shiftUpPressed,
           shiftDown: snap.shiftDownPressed,
         },
@@ -317,6 +321,8 @@ export function SepangScreen({
         flameIntensity: state.flameIntensity,
         smokeIntensity: smoke,
         evActiveExhaust: evActive,
+        boosting: state.boostActive,
+        braking: snap.brake > 0.1,
         dt,
       });
 
@@ -330,6 +336,7 @@ export function SepangScreen({
           car: playerCar,
           displacementCc: perf.effectiveDisplacementCc || playerCar.displacementCc,
           wheelspin: Math.max(state.wheelspinRatio, lat.slipRatio * 0.85),
+          boosting: state.boostActive,
           muted: false,
         });
         if (state.bovTrigger > 0.08) {
@@ -360,6 +367,8 @@ export function SepangScreen({
           speedKmh: state.speedMs * 3.6,
           gear: state.gear,
           boostBar: state.boostBar,
+          boostCharge: state.boostCharge,
+          boostActive: state.boostActive,
           onGravel: lat.onGravel,
           onKerb: lat.onKerb,
           zone: sample.zone,
@@ -486,7 +495,9 @@ export function SepangScreen({
           steeringMode={steeringMode}
           showManualPaddles={playerTuning.manualMode}
           isEv={isEv}
-          boostLabel={isEv ? 'SURGE' : 'BOOST'}
+          boostLabel={getBoostModeLabel(playerCar)}
+          boostCharge={hud.boostCharge}
+          boostActive={hud.boostActive}
           onThrottle={(v) => {
             audioRef.current?.unlock();
             inputRef.current?.setTouchThrottle(v);
@@ -496,6 +507,10 @@ export function SepangScreen({
           onBoost={(b) => {
             audioRef.current?.unlock();
             inputRef.current?.setTouchBoost(b);
+          }}
+          onBoostTap={() => {
+            audioRef.current?.unlock();
+            inputRef.current?.triggerBoostTap();
           }}
           onShiftUp={() => inputRef.current?.triggerShiftUp()}
           onShiftDown={() => inputRef.current?.triggerShiftDown()}
