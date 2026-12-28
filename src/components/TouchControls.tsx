@@ -113,9 +113,9 @@ export function TouchControls({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-end safe-pad-bottom safe-pad-x pb-2 sm:pb-3">
-      {/* Clean 3.5s Auto-Fading Race Start Control Hint */}
+      {/* Clean 3.5s Auto-Fading Race Start Control Hint (top-center clear of tachometer dial) */}
       {hintVisible && (
-        <div className="pointer-events-none mb-2 self-center rounded-full border border-slate-600/60 bg-slate-950/82 px-3.5 py-1 text-center text-[10px] font-bold tracking-wide text-slate-100 shadow-lg backdrop-blur-md">
+        <div className="pointer-events-none fixed top-14 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-600/60 bg-slate-950/85 px-3.5 py-1 text-center text-[10px] font-bold tracking-wide text-slate-100 shadow-lg backdrop-blur-md">
           {isTouchDevice
             ? 'Hold GAS · Tap or Hold 🔥 BOOST when glowing'
             : showSteering

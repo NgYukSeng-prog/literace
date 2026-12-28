@@ -16,6 +16,7 @@ interface ShowcaseCanvasProps {
   car: CarSpec;
   paintHex: string;
   plate: string;
+  glbRevision?: number;
   timeOfDay: TimeOfDay;
   graphics: GraphicsQuality;
   offsetXRatio: number;
@@ -24,7 +25,7 @@ interface ShowcaseCanvasProps {
 
 export const ShowcaseCanvas = forwardRef<ShowcaseCanvasHandle, ShowcaseCanvasProps>(
   function ShowcaseCanvas(
-    { car, paintHex, plate, timeOfDay, graphics, offsetXRatio, offsetYRatio },
+    { car, paintHex, plate, glbRevision = 0, timeOfDay, graphics, offsetXRatio, offsetYRatio },
     ref
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
@@ -71,8 +72,8 @@ export const ShowcaseCanvas = forwardRef<ShowcaseCanvasHandle, ShowcaseCanvasPro
     }, []);
 
     useEffect(() => {
-      sceneRef.current?.setCar(car, paintHex, plate);
-    }, [car, paintHex, plate]);
+      sceneRef.current?.setCar(car, paintHex, plate, glbRevision);
+    }, [car, paintHex, plate, glbRevision]);
 
     useEffect(() => {
       sceneRef.current?.setPaint(paintHex);

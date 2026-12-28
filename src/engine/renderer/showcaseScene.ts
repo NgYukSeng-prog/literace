@@ -100,6 +100,8 @@ export class ShowcaseScene {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
+  private readonly bounceLight: THREE.DirectionalLight;
+  private readonly frontFillLight: THREE.DirectionalLight;
   private readonly floorMat: THREE.MeshStandardMaterial;
   private readonly ringMat: THREE.MeshStandardMaterial;
   private readonly turretGroup: THREE.Group;
@@ -110,13 +112,14 @@ export class ShowcaseScene {
   private currentCarId = '';
   private currentPaintHex = '';
   private currentPlate = '';
+  private currentGlbRevision = -1;
   private loadGeneration = 0;
   private graphics: GraphicsQuality;
 
-  private orbitYaw = 0.68;
-  private orbitPitch = 0.25;
-  private orbitDist = 6.2;
-  private autoRotate = true;
+  // Dramatic front-3/4 showroom angle (~35° azimuth from front +Z, heroic low eye-level pitch)
+  private orbitYaw = 0.61;
+  private orbitPitch = 0.17;
+  private orbitDist = 5.65;
   private dragging = false;
   private lastX = 0;
   private lastY = 0;
@@ -186,9 +189,18 @@ export class ShowcaseScene {
     this.keyLight.shadow.camera.bottom = -d;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(preset.rimColor, preset.rimInt);
-    this.rimLight.position.set(-6, 4.5, -7);
+    this.rimLight = new THREE.DirectionalLight(preset.rimColor, preset.rimInt * 1.18);
+    this.rimLight.position.set(-6.5, 4.2, -6.5);
     this.scene.add(this.rimLight);
+
+    // Warm rear/side studio bounce light + crisp front fascia fill light
+    this.bounceLight = new THREE.DirectionalLight(0xfde68a, 0.95);
+    this.bounceLight.position.set(5.8, 2.4, -6.2);
+    this.scene.add(this.bounceLight);
+
+    this.frontFillLight = new THREE.DirectionalLight(0xe0f2fe, 0.78);
+    this.frontFillLight.position.set(-1.5, 1.8, 7.8);
+    this.scene.add(this.frontFillLight);
 
     // Ground plane
     this.floorMat = new THREE.MeshStandardMaterial({
@@ -285,7 +297,6 @@ export class ShowcaseScene {
     const el = this.renderer.domElement;
     this.onPointerDownBound = (e: PointerEvent) => {
       this.dragging = true;
-      this.autoRotate = false;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
       this.lastInteractionMs = performance.now();
@@ -323,6 +334,7 @@ export class ShowcaseScene {
     this.resizeObserver.observe(this.container);
 
     this.lastTimeMs = performance.now();
+    this.lastInteractionMs = this.lastTimeMs;
     this.tick(this.lastTimeMs);
   }
 
@@ -362,17 +374,28 @@ export class ShowcaseScene {
     this.studioEnv.setTimeOfDay(tod);
   }
 
-  public setCar(car: CarSpec, paintHex: string, plate: string): void {
+  public setCar(car: CarSpec, paintHex: string, plate: string, glbRevision = 0): void {
     const theme = POWERTRAIN_THEMES[car.powertrain];
     this.ringMat.color.setHex(theme.ringColor);
     this.ringMat.emissive.setHex(theme.ringColor);
     this.currentPaintHex = paintHex;
     this.currentPlate = plate;
 
-    if (this.currentCarId === car.id && this.carHandle) {
+    if (
+      this.currentCarId === car.id &&
+      this.currentGlbRevision === glbRevision &&
+      this.carHandle
+    ) {
       this.carHandle.setPaint(paintHex);
       this.carHandle.setPlate(plate);
       return;
+    }
+
+    if (this.currentCarId !== car.id) {
+      // Frame newly selected car at the signature front-3/4 showroom hero stance
+      this.orbitYaw = 0.61;
+      this.orbitPitch = 0.17;
+      this.lastInteractionMs = performance.now();
     }
 
     if (this.carHandle) {
@@ -383,10 +406,11 @@ export class ShowcaseScene {
 
     const gen = ++this.loadGeneration;
     this.currentCarId = car.id;
+    this.currentGlbRevision = glbRevision;
     this.carHandle = buildProceduralCar(car, paintHex, plate);
     this.turretGroup.add(this.carHandle.group);
 
-    // Optional drop-in 1:1 .glb upgrade (silently falls back to procedural car above)
+    // Optional drop-in 1:1 .glb upgrade (or live Garage custom .glb preview!)
     void tryLoadGlbCar(car, paintHex, plate).then((glbHandle) => {
       if (!glbHandle) return;
       if (this.disposed || this.loadGeneration !== gen || this.currentCarId !== car.id) {
@@ -464,11 +488,11 @@ export class ShowcaseScene {
     const horiz = Math.cos(this.orbitPitch) * this.orbitDist;
     const x = Math.sin(this.orbitYaw) * horiz;
     const z = Math.cos(this.orbitYaw) * horiz;
-    const y = Math.sin(this.orbitPitch) * this.orbitDist + 0.55;
+    const y = Math.sin(this.orbitPitch) * this.orbitDist + 0.52;
     const jx = this.camShake > 0.001 ? (Math.random() - 0.5) * this.camShake : 0;
     const jy = this.camShake > 0.001 ? (Math.random() - 0.5) * this.camShake : 0;
     this.camera.position.set(x + jx, y + jy, z);
-    this.camera.lookAt(0, 0.72, 0);
+    this.camera.lookAt(0, 0.62, 0);
   }
 
   private tick(nowMs: number): void {
@@ -479,8 +503,9 @@ export class ShowcaseScene {
     this.lastTimeMs = nowMs;
     this.camShake = Math.max(0, this.camShake - dt * 0.35);
 
-    if (!this.dragging && (this.autoRotate || nowMs - this.lastInteractionMs > 4500)) {
-      this.orbitYaw += dt * 0.22;
+    // Pause briefly at the front-3/4 hero angle on load/selection before gently orbiting
+    if (!this.dragging && nowMs - this.lastInteractionMs > 3600) {
+      this.orbitYaw += dt * 0.18;
     }
 
     this.updateCamera();

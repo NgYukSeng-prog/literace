@@ -1,5 +1,6 @@
 import { Camera, Pause } from 'lucide-react';
 import type { CameraMode } from '../engine/input';
+import { MotorsportCluster, type EvDriveModeBadge } from './MotorsportCluster';
 
 export interface RaceHudTelemetry {
   modeLabel: string;
@@ -8,6 +9,9 @@ export interface RaceHudTelemetry {
   redlineRpm: number;
   gear: number;
   maxGears: number;
+  manualMode?: boolean;
+  hasSimulatedEShift?: boolean;
+  evDriveMode?: EvDriveModeBadge;
   isEv: boolean;
   evActiveExhaust: boolean;
   batteryPct: number;
@@ -40,20 +44,6 @@ export interface RaceHudTelemetry {
 export function RaceHUD(t: RaceHudTelemetry) {
   const rpmNorm = Math.max(0, Math.min(1, t.rpm / Math.max(1000, t.redlineRpm)));
   const playerProg = Math.max(0, Math.min(1, t.distanceM / Math.max(1, t.targetDistanceM)));
-  const evKwNorm = Math.max(0, Math.min(1, t.powerKwNow / Math.max(1, t.peakMotorKw)));
-
-  // SVG semi-arc tachometer
-  const arcLen = Math.PI * 44; // r = 44
-  const fillFrac = t.isEv && !t.evActiveExhaust ? evKwNorm : rpmNorm;
-  const strokeDashoffset = arcLen * (1 - fillFrac);
-  const arcColor =
-    fillFrac > 0.88
-      ? '#ef4444'
-      : fillFrac > 0.68
-        ? '#f59e0b'
-        : t.isEv
-          ? '#06b6d4'
-          : '#10b981';
 
   const calloutClass =
     t.calloutColor === 'emerald'
@@ -128,7 +118,7 @@ export function RaceHUD(t: RaceHudTelemetry) {
       </div>
 
       {/* CENTER STAGING TREE / LAUNCH CONTROL BAR / CALLOUTS */}
-      <div className="mb-auto mt-3 flex flex-col items-center gap-2 [@media(max-height:500px)]:mt-1.5">
+      <div className="mb-auto mt-3 flex flex-col items-center gap-2 [@media(max-height:500px)]:mt-1">
         {t.stagingActive && (
           <div className="glass-panel flex flex-col items-center gap-1.5 rounded-2xl px-4 py-2.5 shadow-xl [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1.5">
             {/* Compact HUD Christmas Tree mirror */}
@@ -185,100 +175,31 @@ export function RaceHUD(t: RaceHudTelemetry) {
         )}
       </div>
 
-      {/* BOTTOM CENTER COMPACT TELEMETRY CLUSTER (elevated clear of touch pedals) */}
-      <div className="mb-1 flex flex-col items-center [@media(max-height:500px)]:scale-90 [@media(max-height:500px)]:origin-bottom">
-        <div className="glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-2 shadow-xl">
-          {/* Tach / kW Arc + Gear */}
-          <div className="relative flex h-14 w-24 items-end justify-center">
-            <svg viewBox="0 0 100 56" className="h-14 w-24 overflow-visible">
-              <path
-                d="M 6 50 A 44 44 0 0 1 94 50"
-                fill="none"
-                stroke="rgba(148,163,184,0.22)"
-                strokeWidth="8"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 6 50 A 44 44 0 0 1 94 50"
-                fill="none"
-                stroke={arcColor}
-                strokeWidth="8"
-                strokeLinecap="round"
-                strokeDasharray={arcLen}
-                strokeDashoffset={strokeDashoffset}
-              />
-            </svg>
-            <div className="absolute bottom-0 text-center leading-none">
-              <p className="font-mono text-lg font-black text-white">
-                {t.isEv && !t.evActiveExhaust
-                  ? `${Math.round(t.powerKwNow)}`
-                  : t.maxGears > 1
-                    ? `${t.gear}`
-                    : 'D'}
-              </p>
-              <p className="text-[8px] font-bold tracking-wider text-slate-400 uppercase">
-                {t.isEv && !t.evActiveExhaust
-                  ? 'kW'
-                  : `${Math.round(t.rpm / 100) / 10}k`}
-              </p>
-            </div>
-          </div>
-
-          {/* Digital Speedometer */}
-          <div className="leading-none text-center">
-            <p className="font-mono text-3xl font-black tabular-nums tracking-tight text-white sm:text-4xl">
-              {Math.round(t.speedKmh)}
-            </p>
-            <p className="text-[9px] font-bold tracking-widest text-cyan-300 uppercase">
-              km/h
-            </p>
-          </div>
-
-          {/* Boost / Wheelspin / Energy */}
-          <div className="hidden flex-col gap-1 border-l border-slate-700/70 pl-2.5 text-[9px] font-bold xs:flex">
-            {t.hasBoost && (
-              <div className="w-16">
-                <div className="flex justify-between font-mono text-rose-300">
-                  <span>BST</span>
-                  <span>{t.boostBar.toFixed(1)}</span>
-                </div>
-                <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-rose-500"
-                    style={{
-                      width: `${Math.min(100, (t.boostBar / Math.max(0.5, t.maxBoostBar)) * 100)}%`,
-                    }}
-                  />
-                </div>
-                {t.boostHeat > 0.4 && (
-                  <p className={`mt-0.5 ${t.boostHeat > 0.85 ? 'text-rose-400' : 'text-amber-300'}`}>
-                    HEAT {Math.round(t.boostHeat * 100)}%
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="w-16">
-              <div className="flex justify-between font-mono text-slate-300">
-                <span>{t.isEv ? 'BAT' : 'FUEL'}</span>
-                <span>{Math.round(t.isEv ? t.batteryPct : t.fuelPct)}%</span>
-              </div>
-              <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className={`h-full rounded-full ${t.isEv ? 'bg-cyan-400' : 'bg-amber-400'}`}
-                  style={{ width: `${t.isEv ? t.batteryPct : t.fuelPct}%` }}
-                />
-              </div>
-            </div>
-
-            {t.wheelspinRatio > 0.25 && (
-              <span className="animate-pulse text-amber-300">SPIN!</span>
-            )}
-            {t.boostActive && (
-              <span className="animate-pulse text-cyan-300">BOOST!</span>
-            )}
-          </div>
-        </div>
+      {/* MOTORSPORT INSTRUMENT CLUSTER (bottom-left cockpit on desktop so center 3D car & flames stay unobstructed; centered cleanly on mobile/iPad) */}
+      <div className="max-sm:mb-[148px] max-sm:scale-[0.88] max-sm:origin-bottom self-center sm:mb-1 md:self-start md:ml-32 lg:ml-40 [@media(max-height:500px)]:mb-0.5 [@media(max-height:500px)]:self-center [@media(max-height:500px)]:ml-0 [@media(max-height:500px)]:scale-[0.78] [@media(max-height:500px)]:origin-bottom">
+        <MotorsportCluster
+          speedKmh={t.speedKmh}
+          rpm={t.rpm}
+          redlineRpm={t.redlineRpm}
+          gear={t.gear}
+          maxGears={t.maxGears}
+          manualMode={t.manualMode}
+          stagingNeutral={t.stagingActive}
+          isEv={t.isEv}
+          evActiveExhaust={t.evActiveExhaust}
+          hasSimulatedEShift={t.hasSimulatedEShift}
+          evDriveMode={t.evDriveMode}
+          powerKwNow={t.powerKwNow}
+          peakMotorKw={t.peakMotorKw}
+          batteryPct={t.batteryPct}
+          fuelPct={t.fuelPct}
+          hasBoost={t.hasBoost}
+          boostBar={t.boostBar}
+          maxBoostBar={t.maxBoostBar}
+          boostHeat={t.boostHeat}
+          boostActive={t.boostActive}
+          wheelspinRatio={t.wheelspinRatio}
+        />
       </div>
     </div>
   );

@@ -13,6 +13,11 @@ import {
 import { SepangScene } from '../engine/renderer/sepangScene';
 import { formatRm } from '../state/storage';
 import type { CarSpec, GraphicsQuality, TimeOfDay, TuningConfig } from '../types';
+import {
+  computeLiveEvPowerKw,
+  getEvDriveModeBadge,
+  MotorsportCluster,
+} from './MotorsportCluster';
 import { TouchControls } from './TouchControls';
 
 interface SepangScreenProps {
@@ -88,10 +93,16 @@ export function SepangScreen({
     lastSectorS: null as number | null,
     bestLapS: null as number | null,
     speedKmh: 0,
+    rpm: perf.idleRpm,
     gear: 1,
+    fuelPct: 100,
+    batteryPct: 100,
+    powerKwNow: 0,
     boostBar: 0,
+    boostHeat: 0,
     boostCharge: 1,
     boostActive: false,
+    wheelspinRatio: 0,
     onGravel: false,
     onKerb: false,
     zone: 'fast' as 'fast' | 'medium' | 'brake',
@@ -226,7 +237,14 @@ export function SepangScreen({
           evActiveExhaust: evActive,
           dt,
         });
-        setHud((prev) => ({ ...prev, countdown: Math.max(0, ceilVal) }));
+        const freeRevRpm =
+          perf.idleRpm +
+          snap.throttle * ((perf.effectiveRedlineRpm || playerCar.redlineRpm) * 0.65 - perf.idleRpm);
+        setHud((prev) => ({
+          ...prev,
+          countdown: Math.max(0, ceilVal),
+          rpm: freeRevRpm,
+        }));
         return;
       }
 
@@ -357,6 +375,16 @@ export function SepangScreen({
         hudTimer = 0;
         const pNow = sampleSepangAtS(trackS);
         const mm = getMinimapCoords(pNow.x + pNow.nx * lateralM, pNow.z + pNow.nz * lateralM);
+        const powerKwNow = isEv
+          ? computeLiveEvPowerKw(
+              state.speedMs,
+              snap.throttle,
+              snap.brake,
+              perf.effectiveMotorKw,
+              playerTuning.regenLevel,
+              state.boostActive
+            )
+          : 0;
         setHud({
           countdown: 0,
           lap,
@@ -365,10 +393,16 @@ export function SepangScreen({
           lastSectorS: lastSectorTime,
           bestLapS: lapTimes.length > 0 ? Math.min(...lapTimes) : bestSepangLapS,
           speedKmh: state.speedMs * 3.6,
+          rpm: state.rpm,
           gear: state.gear,
+          fuelPct: state.fuelPct,
+          batteryPct: state.batteryPct,
+          powerKwNow,
           boostBar: state.boostBar,
+          boostHeat: state.boostHeat,
           boostCharge: state.boostCharge,
           boostActive: state.boostActive,
+          wheelspinRatio: state.wheelspinRatio,
           onGravel: lat.onGravel,
           onKerb: lat.onKerb,
           zone: sample.zone,
@@ -467,25 +501,32 @@ export function SepangScreen({
           )}
         </div>
 
-        {/* Bottom Center Speedo */}
-        <div className="mb-1 self-center [@media(max-height:500px)]:scale-90 [@media(max-height:500px)]:origin-bottom">
-          <div className="glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-1.5">
-            <div className="leading-none text-center">
-              <p className="font-mono text-2xl font-black tabular-nums text-white sm:text-3xl">
-                {Math.round(hud.speedKmh)}
-              </p>
-              <p className="text-[9px] font-bold tracking-widest text-cyan-300 uppercase">km/h</p>
-            </div>
-            <div className="border-l border-slate-700/70 pl-2.5 text-[10px] font-bold">
-              <p className="font-mono text-amber-300">
-                {isEv ? 'EV' : `GEAR ${hud.gear}`}
-                {perf.hasTurbo ? ` · ${hud.boostBar.toFixed(1)}b` : ''}
-              </p>
-              <p className="text-slate-400">
-                PB: {hud.bestLapS !== null ? `${hud.bestLapS.toFixed(2)}s` : '—'}
-              </p>
-            </div>
-          </div>
+        {/* Bottom Motorsport RPM / EV Instrument Cluster */}
+        <div className="max-sm:mb-[148px] max-sm:scale-[0.88] max-sm:origin-bottom self-center sm:mb-1 md:self-start md:ml-40 lg:ml-48 [@media(max-height:500px)]:mb-0.5 [@media(max-height:500px)]:self-center [@media(max-height:500px)]:ml-0 [@media(max-height:500px)]:scale-[0.78] [@media(max-height:500px)]:origin-bottom">
+          <MotorsportCluster
+            speedKmh={hud.speedKmh}
+            rpm={hud.rpm}
+            redlineRpm={isEv && playerTuning.soundProfile !== 'n_active_exhaust' ? playerCar.redlineRpm : perf.effectiveRedlineRpm}
+            gear={hud.gear}
+            maxGears={perf.gearRatios.length}
+            manualMode={playerTuning.manualMode}
+            stagingNeutral={hud.countdown > 0}
+            isEv={isEv}
+            evActiveExhaust={playerTuning.soundProfile === 'n_active_exhaust'}
+            hasSimulatedEShift={Boolean(playerCar.hasSimulatedEShift)}
+            evDriveMode={getEvDriveModeBadge(playerCar, playerTuning)}
+            powerKwNow={hud.powerKwNow}
+            peakMotorKw={perf.effectiveMotorKw}
+            batteryPct={hud.batteryPct}
+            fuelPct={hud.fuelPct}
+            hasBoost={perf.hasTurbo || perf.isSupercharged}
+            boostBar={hud.boostBar}
+            maxBoostBar={Math.max(0.5, perf.maxBoostBar)}
+            boostHeat={hud.boostHeat}
+            boostActive={hud.boostActive}
+            wheelspinRatio={hud.wheelspinRatio}
+            subLabel={hud.bestLapS !== null ? `PB ${hud.bestLapS.toFixed(2)}s` : null}
+          />
         </div>
       </div>
 

@@ -4,6 +4,7 @@ import type { CarSpec, GraphicsQuality, TimeOfDay } from '../../types';
 import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
+import { tryLoadGlbCar } from './modelLoader';
 import { TireSmokePool } from './particles';
 import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
@@ -176,7 +177,7 @@ export class SepangScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly playerHandle: ProceduralCarHandle;
+  private playerHandle: ProceduralCarHandle;
   private readonly smokePool: TireSmokePool;
   private readonly studioEnv: StudioEnvHandle;
   private readonly racingLineMesh: THREE.Mesh;
@@ -378,6 +379,20 @@ export class SepangScene {
 
     this.playerHandle = buildProceduralCar(options.playerCar, options.playerPaint, options.playerPlate);
     this.scene.add(this.playerHandle.group);
+
+    void tryLoadGlbCar(options.playerCar, options.playerPaint, options.playerPlate).then((glb) => {
+      if (!glb) return;
+      if (this.disposed) {
+        glb.dispose();
+        return;
+      }
+      glb.group.position.copy(this.playerHandle.group.position);
+      glb.group.rotation.copy(this.playerHandle.group.rotation);
+      this.scene.remove(this.playerHandle.group);
+      this.playerHandle.dispose();
+      this.playerHandle = glb;
+      this.scene.add(glb.group);
+    });
 
     this.resize();
     this.onResizeBound = () => this.resize();

@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Box,
   Check,
   CreditCard,
   Flame,
   Gauge,
   Lock,
   Palette,
+  RotateCw,
   Search,
+  Trash2,
   Unlock,
+  Upload,
   Wallet,
   Wrench,
 } from 'lucide-react';
@@ -27,6 +31,14 @@ import {
   stepFreeRevPhysics,
   type VehicleState,
 } from '../engine/physics';
+import {
+  clearCustomCarGlbPreview,
+  getCarGlbPreviewInfo,
+  setCarGlbPaintMode,
+  setCustomCarGlbPreview,
+  toggleCarGlbFlipForward,
+  type GlbPaintMode,
+} from '../engine/renderer/modelLoader';
 import { formatRm, isCarUnlocked, sanitizePlate } from '../state/storage';
 import type {
   CarCustomization,
@@ -50,6 +62,7 @@ interface GarageViewProps {
   onChangeTuning: (patch: Partial<TuningConfig>) => void;
   onResetTuning: () => void;
   onTopUpTng: () => void;
+  onGlbPreviewChanged?: () => void;
   onRevVisuals: (
     rpmNorm: number,
     throttle: number,
@@ -82,6 +95,7 @@ export function GarageView({
   onChangeTuning,
   onResetTuning,
   onTopUpTng,
+  onGlbPreviewChanged,
   onRevVisuals,
 }: GarageViewProps) {
   const [tab, setTab] = useState<GarageTab>('tune');
@@ -90,6 +104,39 @@ export function GarageView({
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [isRevving, setIsRevving] = useState(false);
+  const [, setGlbTick] = useState(0);
+  const glbFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const glbInfo = getCarGlbPreviewInfo(activeCar.id);
+
+  const handlePickGlbFile = (file: File | undefined) => {
+    if (!file) return;
+    setCustomCarGlbPreview(activeCar.id, file);
+    setGlbTick((n) => n + 1);
+    onGlbPreviewChanged?.();
+    triggerToast(`Loaded 3D GLB: ${file.name}`);
+  };
+
+  const handleSetGlbPaintMode = (mode: GlbPaintMode) => {
+    setCarGlbPaintMode(activeCar.id, mode);
+    setGlbTick((n) => n + 1);
+    onGlbPreviewChanged?.();
+  };
+
+  const handleFlipGlb = () => {
+    toggleCarGlbFlipForward(activeCar.id);
+    setGlbTick((n) => n + 1);
+    onGlbPreviewChanged?.();
+    triggerToast('Flipped GLB forward orientation 180°');
+  };
+
+  const handleClearGlb = () => {
+    clearCustomCarGlbPreview(activeCar.id);
+    setGlbTick((n) => n + 1);
+    onGlbPreviewChanged?.();
+    if (glbFileInputRef.current) glbFileInputRef.current.value = '';
+    triggerToast('Restored procedural sculpted 3D car');
+  };
 
   const perf = useMemo(
     () => computeCarPerformance(activeCar, activeCustom.tuning),
@@ -700,6 +747,114 @@ export function GarageView({
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* 1:1 Real .GLB 3D Mesh Loader & Live Preview */}
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const file = e.dataTransfer.files?.[0];
+                if (file && /\.(glb|gltf)$/i.test(file.name)) {
+                  handlePickGlbFile(file);
+                } else {
+                  triggerToast('Please drop a .glb or .gltf 3D car file');
+                }
+              }}
+              className="rounded-2xl border border-cyan-400/35 bg-slate-900/80 p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Box className="h-4 w-4 text-cyan-300" />
+                  <h3 className="text-xs font-extrabold tracking-wide text-slate-100 uppercase">
+                    1:1 Real .GLB 3D Model
+                  </h3>
+                </div>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                    glbInfo.customFileName
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {glbInfo.customFileName ? 'Custom GLB Active' : 'Sculpted 3D'}
+                </span>
+              </div>
+
+              <input
+                ref={glbFileInputRef}
+                type="file"
+                accept=".glb,.gltf"
+                className="hidden"
+                onChange={(e) => handlePickGlbFile(e.target.files?.[0])}
+              />
+
+              <button
+                type="button"
+                onClick={() => glbFileInputRef.current?.click()}
+                className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-cyan-400/60 bg-cyan-500/15 px-3 py-2 text-xs font-extrabold text-cyan-200 transition hover:bg-cyan-500/25"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>
+                  {glbInfo.customFileName
+                    ? `Replace (${glbInfo.customFileName})`
+                    : 'Load Custom .glb Preview'}
+                </span>
+              </button>
+
+              {/* Paint Mode Toggle (Original GLB Paint vs Custom Paint) & Orientation Tools */}
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSetGlbPaintMode('original')}
+                  className={`cursor-pointer rounded-lg border py-1 text-[10px] font-bold transition ${
+                    glbInfo.paintMode === 'original'
+                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                      : 'border-slate-700 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Original GLB Paint
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetGlbPaintMode('custom')}
+                  className={`cursor-pointer rounded-lg border py-1 text-[10px] font-bold transition ${
+                    glbInfo.paintMode === 'custom'
+                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                      : 'border-slate-700 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Custom Paint Tint
+                </button>
+              </div>
+
+              {glbInfo.customFileName && (
+                <div className="mt-2 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleFlipGlb}
+                    className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 py-1 text-[10px] font-bold text-slate-200 hover:border-cyan-400/50"
+                  >
+                    <RotateCw className="h-3 w-3" />
+                    <span>Flip 180°</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearGlb}
+                    className="flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-bold text-rose-200 hover:bg-rose-500/25"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Remove</span>
+                  </button>
+                </div>
+              )}
+
+              <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+                Drop or pick any <span className="text-slate-200">.glb</span> to test in Showroom &amp; Races. For permanent GitHub Pages use, save as{' '}
+                <code className="rounded bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-cyan-300">
+                  public/models/{activeCar.id}.glb
+                </code>
+              </p>
             </div>
 
             <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 p-3">

@@ -20,6 +20,7 @@ import {
 } from '../engine/physics';
 import { DragScene, type DragTreeState } from '../engine/renderer/dragScene';
 import type { CarSpec, GraphicsQuality, TimeOfDay, TuningConfig } from '../types';
+import { computeLiveEvPowerKw, getEvDriveModeBadge } from './MotorsportCluster';
 import { RaceHUD, type RaceHudTelemetry } from './RaceHUD';
 import { TelemetryModal } from './TelemetryModal';
 import { TouchControls } from './TouchControls';
@@ -98,6 +99,9 @@ export function DragRaceScreen({
     redlineRpm: playerPerf.effectiveRedlineRpm,
     gear: 1,
     maxGears: playerPerf.gearRatios.length,
+    manualMode: playerTuning.manualMode,
+    hasSimulatedEShift: Boolean(playerCar.hasSimulatedEShift),
+    evDriveMode: getEvDriveModeBadge(playerCar, playerTuning),
     isEv: playerCar.powertrain === 'ev',
     evActiveExhaust: playerTuning.soundProfile === 'n_active_exhaust',
     batteryPct: 100,
@@ -556,13 +560,16 @@ export function DragRaceScreen({
       if (hudEmitTimer >= 0.036) {
         hudEmitTimer = 0;
         const speedMs = playerState.speedMs;
-        const powerKwNow =
-          isEv
-            ? Math.min(
-                playerPerf.effectiveMotorKw,
-                (snap.throttle * playerPerf.peakTorqueNm * 8.5 * speedMs) / 1000
-              )
-            : 0;
+        const powerKwNow = isEv
+          ? computeLiveEvPowerKw(
+              speedMs,
+              phase === 'finished' ? 0 : snap.throttle,
+              snap.brake,
+              playerPerf.effectiveMotorKw,
+              playerTuning.regenLevel,
+              playerState.boostActive
+            )
+          : 0;
         const rivalGapS =
           rivalState && speedMs > 1
             ? (rivalState.distanceM - playerState.distanceM) / Math.max(8, speedMs)
@@ -575,6 +582,9 @@ export function DragRaceScreen({
           redlineRpm: redline,
           gear: playerState.gear,
           maxGears: playerPerf.gearRatios.length,
+          manualMode: playerTuning.manualMode,
+          hasSimulatedEShift: Boolean(playerCar.hasSimulatedEShift),
+          evDriveMode: getEvDriveModeBadge(playerCar, playerTuning),
           isEv,
           evActiveExhaust: evActive,
           batteryPct: playerState.batteryPct,

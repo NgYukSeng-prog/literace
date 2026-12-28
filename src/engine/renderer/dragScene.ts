@@ -3,6 +3,7 @@ import type { CarSpec, GraphicsQuality, TimeOfDay } from '../../types';
 import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
+import { tryLoadGlbCar } from './modelLoader';
 import { TireSmokePool } from './particles';
 import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
@@ -202,8 +203,8 @@ export class DragScene {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly keyLight: THREE.DirectionalLight;
-  private readonly playerHandle: ProceduralCarHandle;
-  private readonly rivalHandle: ProceduralCarHandle | null = null;
+  private playerHandle: ProceduralCarHandle;
+  private rivalHandle: ProceduralCarHandle | null = null;
   private readonly smokePool: TireSmokePool;
   private readonly studioEnv: StudioEnvHandle;
   private readonly resizeObserver: ResizeObserver;
@@ -430,19 +431,46 @@ export class DragScene {
     this.smokePool = new TireSmokePool(38);
     this.scene.add(this.smokePool.group);
 
-    // Player & Rival Cars
+    // Player & Rival Cars (with automatic 1:1 .glb / custom preview upgrade)
     this.playerHandle = buildProceduralCar(options.playerCar, options.playerPaint, options.playerPlate);
     this.playerHandle.group.position.set(-2.35, 0, 0);
     this.scene.add(this.playerHandle.group);
 
+    void tryLoadGlbCar(options.playerCar, options.playerPaint, options.playerPlate).then((glb) => {
+      if (!glb) return;
+      if (this.disposed) {
+        glb.dispose();
+        return;
+      }
+      glb.group.position.copy(this.playerHandle.group.position);
+      glb.group.rotation.copy(this.playerHandle.group.rotation);
+      this.scene.remove(this.playerHandle.group);
+      this.playerHandle.dispose();
+      this.playerHandle = glb;
+      this.scene.add(glb.group);
+    });
+
     if (this.rivalCar) {
-      this.rivalHandle = buildProceduralCar(
-        this.rivalCar,
-        options.rivalPaint || this.rivalCar.defaultColor,
-        options.rivalPlate || this.rivalCar.defaultPlate
-      );
+      const rCar = this.rivalCar;
+      const rPaint = options.rivalPaint || rCar.defaultColor;
+      const rPlate = options.rivalPlate || rCar.defaultPlate;
+      this.rivalHandle = buildProceduralCar(rCar, rPaint, rPlate);
       this.rivalHandle.group.position.set(2.35, 0, 0);
       this.scene.add(this.rivalHandle.group);
+
+      void tryLoadGlbCar(rCar, rPaint, rPlate).then((glb) => {
+        if (!glb) return;
+        if (this.disposed || !this.rivalHandle) {
+          glb.dispose();
+          return;
+        }
+        glb.group.position.copy(this.rivalHandle.group.position);
+        glb.group.rotation.copy(this.rivalHandle.group.rotation);
+        this.scene.remove(this.rivalHandle.group);
+        this.rivalHandle.dispose();
+        this.rivalHandle = glb;
+        this.scene.add(glb.group);
+      });
     }
 
     this.resize();

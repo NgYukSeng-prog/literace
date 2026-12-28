@@ -34,6 +34,11 @@ import {
 } from '../engine/renderer/highwayScene';
 import { formatRm } from '../state/storage';
 import type { CarSpec, GraphicsQuality, TimeOfDay, TuningConfig } from '../types';
+import {
+  computeLiveEvPowerKw,
+  getEvDriveModeBadge,
+  MotorsportCluster,
+} from './MotorsportCluster';
 import { TouchControls } from './TouchControls';
 
 interface HighwayScreenProps {
@@ -105,9 +110,12 @@ export function HighwayScreen({
     tngBalance,
     fuelPct: 100,
     batteryPct: 100,
+    powerKwNow: 0,
     boostBar: 0,
+    boostHeat: 0,
     boostCharge: 1,
     boostActive: false,
+    wheelspinRatio: 0,
     tollDistanceM: FIRST_TOLL_M,
     tollLanes: generateTollPlazaLanes(0) as TollLaneType[],
     activeLane: 1,
@@ -562,6 +570,16 @@ export function HighwayScreen({
         hudTimer = 0;
         const showTngTap =
           !tollResolved && laneType === 'tng_card' && distToToll > -8 && distToToll < 95;
+        const powerKwNow = isEv
+          ? computeLiveEvPowerKw(
+              state.speedMs,
+              snap.throttle,
+              snap.brake,
+              perf.effectiveMotorKw,
+              playerTuning.regenLevel,
+              state.boostActive
+            )
+          : 0;
         setHud({
           speedKmh,
           rpm: state.rpm,
@@ -572,9 +590,12 @@ export function HighwayScreen({
           tngBalance: curTng,
           fuelPct: state.fuelPct,
           batteryPct: state.batteryPct,
+          powerKwNow,
           boostBar: state.boostBar,
+          boostHeat: state.boostHeat,
           boostCharge: state.boostCharge,
           boostActive: state.boostActive,
+          wheelspinRatio: state.wheelspinRatio,
           tollDistanceM: Math.max(0, Math.round(distToToll)),
           tollLanes,
           activeLane,
@@ -719,25 +740,30 @@ export function HighwayScreen({
           )}
         </div>
 
-        {/* Bottom Center Speedo */}
-        <div className="mb-1 self-center [@media(max-height:500px)]:scale-90 [@media(max-height:500px)]:origin-bottom">
-          <div className="glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-1.5">
-            <div className="leading-none text-center">
-              <p className="font-mono text-2xl font-black tabular-nums text-white sm:text-3xl">
-                {Math.round(hud.speedKmh)}
-              </p>
-              <p className="text-[9px] font-bold tracking-widest text-cyan-300 uppercase">km/h</p>
-            </div>
-            <div className="border-l border-slate-700/70 pl-2.5 text-[10px] font-bold">
-              <p className="text-slate-300">
-                {isEv ? `BAT ${Math.round(hud.batteryPct)}%` : `FUEL ${Math.round(hud.fuelPct)}%`}
-              </p>
-              <p className="font-mono text-amber-300">
-                {isEv ? 'EV' : `G${hud.gear}`}
-                {perf.hasTurbo ? ` · ${hud.boostBar.toFixed(1)}b` : ''}
-              </p>
-            </div>
-          </div>
+        {/* Bottom Motorsport RPM / EV Instrument Cluster */}
+        <div className="max-sm:mb-[148px] max-sm:scale-[0.88] max-sm:origin-bottom self-center sm:mb-1 md:self-start md:ml-40 lg:ml-48 [@media(max-height:500px)]:mb-0.5 [@media(max-height:500px)]:self-center [@media(max-height:500px)]:ml-0 [@media(max-height:500px)]:scale-[0.78] [@media(max-height:500px)]:origin-bottom">
+          <MotorsportCluster
+            speedKmh={hud.speedKmh}
+            rpm={hud.rpm}
+            redlineRpm={isEv && playerTuning.soundProfile !== 'n_active_exhaust' ? playerCar.redlineRpm : perf.effectiveRedlineRpm}
+            gear={hud.gear}
+            maxGears={perf.gearRatios.length}
+            manualMode={playerTuning.manualMode}
+            isEv={isEv}
+            evActiveExhaust={playerTuning.soundProfile === 'n_active_exhaust'}
+            hasSimulatedEShift={Boolean(playerCar.hasSimulatedEShift)}
+            evDriveMode={getEvDriveModeBadge(playerCar, playerTuning)}
+            powerKwNow={hud.powerKwNow}
+            peakMotorKw={perf.effectiveMotorKw}
+            batteryPct={hud.batteryPct}
+            fuelPct={hud.fuelPct}
+            hasBoost={perf.hasTurbo || perf.isSupercharged}
+            boostBar={hud.boostBar}
+            maxBoostBar={Math.max(0.5, perf.maxBoostBar)}
+            boostHeat={hud.boostHeat}
+            boostActive={hud.boostActive}
+            wheelspinRatio={hud.wheelspinRatio}
+          />
         </div>
       </div>
 

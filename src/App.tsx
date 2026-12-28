@@ -13,6 +13,7 @@ import { CAR_BY_ID, CARS } from './data/cars';
 import type { DragModeType, DragRunSummary, DragSetupConfig } from './engine/dragRules';
 import type { HighwayRunSummary, HighwaySetupConfig } from './engine/highwayRules';
 import { computeCarPerformance } from './engine/physics';
+import { getGlbPreviewRevision } from './engine/renderer/modelLoader';
 import {
   createDefaultSave,
   getCarCustomization,
@@ -68,6 +69,7 @@ export default function App() {
   const [activeHighwayConfig, setActiveHighwayConfig] = useState<HighwaySetupConfig | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showRecords, setShowRecords] = useState(false);
+  const [glbRevision, setGlbRevision] = useState(() => getGlbPreviewRevision());
 
   const canvasRef = useRef<ShowcaseCanvasHandle | null>(null);
 
@@ -245,6 +247,7 @@ export default function App() {
         car={activeCar}
         paintHex={activeCustom.paintHex}
         plate={activeCustom.plate}
+        glbRevision={glbRevision}
         timeOfDay={save.settings.timeOfDay}
         graphics={save.settings.graphics}
         offsetXRatio={offsets.x}
@@ -293,6 +296,7 @@ export default function App() {
           }
           onResetTuning={() => setSave((prev) => resetCarTuning(prev, activeCar.id))}
           onTopUpTng={() => setSave((prev) => topUpTng(prev, 50).save)}
+          onGlbPreviewChanged={() => setGlbRevision(getGlbPreviewRevision())}
           onRevVisuals={handleRevVisuals}
         />
       )}
