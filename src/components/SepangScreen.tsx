@@ -7,6 +7,7 @@ import {
   computeCarPerformance,
   createInitialVehicleState,
   getBoostModeLabel,
+  stepFreeRevPhysics,
   stepVehiclePhysics,
   type VehicleState,
 } from '../engine/physics';
@@ -224,26 +225,35 @@ export function SepangScreen({
           lastBeepInt = ceilVal;
           audio.playDragLight(ceilVal === 0);
         }
+        state = stepFreeRevPhysics(
+          state,
+          snap.throttle,
+          playerCar,
+          playerTuning,
+          perf,
+          dt,
+          nowMs / 1000
+        );
+        const cdRedline = isEv && !evActive ? playerCar.redlineRpm : perf.effectiveRedlineRpm;
+        const cdRpmNorm = Math.max(0, Math.min(1, state.rpm / Math.max(1000, cdRedline)));
         scene.updateFrame({
           s: trackS,
           lateralM,
           slipAngleRad: 0,
           speedMs: 0,
-          rpmNorm: snap.throttle * 0.6,
+          rpmNorm: cdRpmNorm,
           throttle: snap.throttle,
-          boostBar: 0,
-          flameIntensity: 0,
+          boostBar: state.boostBar,
+          flameIntensity: state.flameIntensity,
           smokeIntensity: 0,
           evActiveExhaust: evActive,
           dt,
         });
-        const freeRevRpm =
-          perf.idleRpm +
-          snap.throttle * ((perf.effectiveRedlineRpm || playerCar.redlineRpm) * 0.65 - perf.idleRpm);
         setHud((prev) => ({
           ...prev,
           countdown: Math.max(0, ceilVal),
-          rpm: freeRevRpm,
+          rpm: state.rpm,
+          boostBar: state.boostBar,
         }));
         return;
       }
@@ -281,6 +291,14 @@ export function SepangScreen({
 
       lateralM = lat.lateralM;
       state.speedMs *= lat.speedPenaltyFactor;
+      const barrierLimit = SEPANG_TRACK.barrierHalfWidthM - 0.15;
+      if (Math.abs(lateralM) >= barrierLimit && state.speedMs > 4) {
+        const sideSign = Math.sign(lateralM) || 1;
+        lateralM = sideSign * (barrierLimit - 0.18);
+        state.speedMs *= 0.82;
+        scene.emitBarrierSparks(trackS, sideSign * SEPANG_TRACK.barrierHalfWidthM, sideSign);
+        audio.playScrapeSparks();
+      }
       const targetSlip = -snap.steer * 0.14 - Math.sign(sample.curvature || 1) * lat.slipRatio * 0.24;
       slipAngle += (targetSlip - slipAngle) * Math.min(1, dt * 8);
 

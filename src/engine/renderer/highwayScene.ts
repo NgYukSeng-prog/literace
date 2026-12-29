@@ -8,8 +8,16 @@ import {
 import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
+import {
+  createJalurGemilangFlag,
+  createLushOilPalm,
+  createMalaysiaSkyDome,
+  createMalaysiaSkylineGroup,
+  type MalaysiaSkylineHandle,
+  type SkyDomeHandle,
+} from './malaysiaBackdrop';
 import { tryLoadGlbCar } from './modelLoader';
-import { TireSmokePool } from './particles';
+import { ImpactSparkPool, TireSmokePool } from './particles';
 import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
 export type TrafficKind = 'lorry' | 'bus' | 'sedan' | 'myvi' | 'hilux';
@@ -21,6 +29,8 @@ export interface TrafficRenderItem {
   z: number;
   speedMs: number;
   flashing: boolean;
+  wobbleTimer?: number;
+  hazardTimer?: number;
 }
 
 export interface HighwaySceneOptions {
@@ -194,97 +204,166 @@ function createBlockedTextTexture(): THREE.CanvasTexture {
 
 function buildTrafficMesh(kind: TrafficKind): {
   group: THREE.Group;
+  wheels: THREE.Object3D[];
   headlightMat: THREE.MeshBasicMaterial;
   hazardMat: THREE.MeshBasicMaterial;
 } {
   const group = new THREE.Group();
+  const wheels: THREE.Object3D[] = [];
   const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
-  const hazardMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+  const hazardMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f131a, roughness: 0.88, metalness: 0.08 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ef, roughness: 0.22, metalness: 0.88 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.7 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1526, roughness: 0.12, metalness: 0.75 });
+  const plateMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+  const plateTextMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
 
   let bodyLen = 4.2;
   let bodyW = 1.75;
   let bodyH = 1.3;
   let bodyColor = 0x64748b;
+  let wheelR = 0.33;
+  let wheelW = 0.23;
 
   if (kind === 'lorry') {
     bodyLen = 7.4;
     bodyW = 2.3;
     bodyH = 2.9;
     bodyColor = 0xe2e8f0;
+    wheelR = 0.44;
+    wheelW = 0.28;
   } else if (kind === 'bus') {
     bodyLen = 10.6;
     bodyW = 2.5;
     bodyH = 3.2;
-    bodyColor = 0x0ea5e9;
+    bodyColor = 0x0284c7;
+    wheelR = 0.48;
+    wheelW = 0.3;
   } else if (kind === 'hilux') {
     bodyLen = 5.2;
     bodyW = 1.95;
     bodyH = 1.75;
     bodyColor = 0x1e293b;
+    wheelR = 0.4;
+    wheelW = 0.27;
   } else if (kind === 'myvi') {
     bodyLen = 3.85;
     bodyW = 1.72;
     bodyH = 1.48;
     bodyColor = 0xdc2626;
+    wheelR = 0.31;
+    wheelW = 0.21;
   } else {
     bodyColor = [0x94a3b8, 0xe8edf5, 0x334155, 0x2563eb][Math.floor(Math.random() * 4)];
   }
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: bodyColor,
-    metalness: kind === 'lorry' || kind === 'bus' ? 0.25 : 0.55,
-    roughness: 0.35,
+    metalness: kind === 'lorry' || kind === 'bus' ? 0.25 : 0.6,
+    roughness: 0.3,
   });
 
   if (kind === 'lorry') {
     const cargo = new THREE.Mesh(new THREE.BoxGeometry(bodyW, 2.35, 5.2), bodyMat);
-    cargo.position.set(0, 1.75, -0.9);
+    cargo.position.set(0, 1.85, -0.9);
     group.add(cargo);
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(bodyW + 0.03, 0.22, 5.15),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    stripe.position.set(0, 1.25, -0.9);
+    group.add(stripe);
     const cab = new THREE.Mesh(
       new THREE.BoxGeometry(bodyW * 0.92, 1.7, 1.8),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35 })
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32 })
     );
-    cab.position.set(0, 1.25, 2.65);
+    cab.position.set(0, 1.32, 2.65);
     group.add(cab);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.84, 0.62, 0.08), glassMat);
+    windshield.position.set(0, 1.65, 3.55);
+    group.add(windshield);
   } else {
-    const main = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH * 0.62, bodyLen), bodyMat);
-    main.position.set(0, 0.35 + bodyH * 0.31, 0);
+    const main = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH * 0.56, bodyLen), bodyMat);
+    main.position.set(0, wheelR * 0.95 + bodyH * 0.28, 0);
     group.add(main);
     const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(bodyW * 0.88, bodyH * 0.42, bodyLen * (kind === 'bus' ? 0.94 : 0.55)),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.8 })
+      new THREE.BoxGeometry(bodyW * 0.88, bodyH * 0.44, bodyLen * (kind === 'bus' ? 0.94 : 0.56)),
+      glassMat
     );
-    cabin.position.set(0, 0.35 + bodyH * 0.78, kind === 'bus' ? 0 : -0.15);
+    cabin.position.set(0, wheelR * 0.95 + bodyH * 0.74, kind === 'bus' ? 0 : -0.18);
     group.add(cabin);
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(bodyW * 0.84, 0.08, bodyLen * (kind === 'bus' ? 0.92 : 0.5)),
+      bodyMat
+    );
+    roof.position.set(0, wheelR * 0.95 + bodyH * 0.96, kind === 'bus' ? 0 : -0.2);
+    group.add(roof);
+    if (kind === 'bus') {
+      // Express bus Malaysian livery accent stripe
+      const busStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(bodyW + 0.03, 0.3, bodyLen * 0.98),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      busStripe.position.set(0, wheelR * 0.95 + bodyH * 0.32, 0);
+      group.add(busStripe);
+    }
   }
 
-  // Headlights (front = +Z) & Taillights (rear = -Z)
+  // Headlights (+Z), Taillights (-Z), Amber Hazard Indicators & Rear Plate
   for (const side of [-1, 1]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.12), headlightMat);
-    hl.position.set(side * (bodyW * 0.34), 0.72, bodyLen * 0.5 + 0.02);
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.12), headlightMat);
+    hl.position.set(side * (bodyW * 0.34), wheelR + 0.42, bodyLen * 0.5 + 0.02);
     group.add(hl);
 
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.12), tailMat);
-    tl.position.set(side * (bodyW * 0.34), 0.75, -bodyLen * 0.5 - 0.02);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.12), tailMat);
+    tl.position.set(side * (bodyW * 0.34), wheelR + 0.45, -bodyLen * 0.5 - 0.02);
     group.add(tl);
-  }
 
-  const wGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
-  wGeo.rotateZ(Math.PI / 2);
+    const hz = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.1), hazardMat);
+    hz.position.set(side * (bodyW * 0.43), wheelR + 0.45, -bodyLen * 0.5 - 0.04);
+    group.add(hz);
+  }
+  const plateBg = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.12), plateMat);
+  plateBg.position.set(0, wheelR + 0.36, -bodyLen * 0.5 - 0.03);
+  plateBg.rotation.y = Math.PI;
+  group.add(plateBg);
+  const plateTxt = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.05), plateTextMat);
+  plateTxt.position.set(0, wheelR + 0.36, -bodyLen * 0.5 - 0.035);
+  plateTxt.rotation.y = Math.PI;
+  group.add(plateTxt);
+
+  // Detailed Multi-Part Wheels (dark tire + machined silver alloy rim + 5 spokes + hub cap)
+  const tireGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 18);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimLipGeo = new THREE.CylinderGeometry(wheelR * 0.68, wheelR * 0.68, wheelW * 0.92, 16);
+  rimLipGeo.rotateZ(Math.PI / 2);
+  const spokeGeo = new THREE.BoxGeometry(wheelW + 0.02, wheelR * 1.18, wheelR * 0.17);
+  const hubGeo = new THREE.CylinderGeometry(wheelR * 0.24, wheelR * 0.24, wheelW + 0.03, 12);
+  hubGeo.rotateZ(Math.PI / 2);
+
   for (const [wx, wz] of [
-    [-bodyW * 0.48, bodyLen * 0.33],
-    [bodyW * 0.48, bodyLen * 0.33],
-    [-bodyW * 0.48, -bodyLen * 0.33],
-    [bodyW * 0.48, -bodyLen * 0.33],
+    [-bodyW * 0.47, bodyLen * 0.33],
+    [bodyW * 0.47, bodyLen * 0.33],
+    [-bodyW * 0.47, -bodyLen * 0.33],
+    [bodyW * 0.47, -bodyLen * 0.33],
   ]) {
-    const w = new THREE.Mesh(wGeo, wheelMat);
-    w.position.set(wx, 0.34, wz);
-    group.add(w);
+    const wPivot = new THREE.Group();
+    wPivot.position.set(wx, wheelR, wz);
+    wPivot.add(new THREE.Mesh(tireGeo, tireMat));
+    wPivot.add(new THREE.Mesh(rimLipGeo, rimMat));
+    for (let sp = 0; sp < 3; sp++) {
+      const spoke = new THREE.Mesh(spokeGeo, hubMat);
+      spoke.rotation.x = (sp / 3) * Math.PI;
+      wPivot.add(spoke);
+    }
+    wPivot.add(new THREE.Mesh(hubGeo, rimMat));
+    group.add(wPivot);
+    wheels.push(wPivot);
   }
 
-  return { group, headlightMat, hazardMat };
+  return { group, wheels, headlightMat, hazardMat };
 }
 
 export class HighwayScene {
@@ -294,6 +373,9 @@ export class HighwayScene {
   private readonly camera: THREE.PerspectiveCamera;
   private playerHandle: ProceduralCarHandle;
   private readonly smokePool: TireSmokePool;
+  private readonly sparkPool: ImpactSparkPool;
+  private readonly skyDome: SkyDomeHandle;
+  private readonly skyline: MalaysiaSkylineHandle;
   private readonly studioEnv: StudioEnvHandle;
   private readonly resizeObserver: ResizeObserver;
 
@@ -311,6 +393,8 @@ export class HighwayScene {
   private readonly aesBulbMat: THREE.MeshBasicMaterial;
   private readonly trafficPool: Array<{
     group: THREE.Group;
+    wheels: THREE.Object3D[];
+    wheelAngle: number;
     kind: TrafficKind;
     headlightMat: THREE.MeshBasicMaterial;
     hazardMat: THREE.MeshBasicMaterial;
@@ -335,11 +419,11 @@ export class HighwayScene {
     const palette = HIGHWAY_PALETTES[options.timeOfDay];
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.bg);
-    this.scene.fog = new THREE.FogExp2(palette.fog, 0.0046);
+    this.scene.fog = new THREE.FogExp2(palette.fog, 0.0024);
 
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 480);
+    this.camera = new THREE.PerspectiveCamera(54, width / height, 0.2, 640);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: options.graphics !== 'low',
@@ -364,6 +448,13 @@ export class HighwayScene {
     this.scene.add(sun);
 
     this.applyGraphics(options.graphics);
+
+    // Malaysian Atmospheric Sky Dome & Kuala Lumpur Horizon Skyline (KLCC / Merdeka 118 / Menara KL)
+    this.skyDome = createMalaysiaSkyDome(options.timeOfDay, 460);
+    this.scene.add(this.skyDome.mesh);
+    this.skyline = createMalaysiaSkylineGroup(options.timeOfDay, 1.45);
+    this.skyline.group.position.set(0, -1, 330);
+    this.scene.add(this.skyline.group);
 
     // Repeating ground plane & rolling highway asphalt chunks (3 chunks x 220m)
     const groundMat = new THREE.MeshStandardMaterial({ color: palette.grass, roughness: 0.95 });
@@ -392,6 +483,12 @@ export class HighwayScene {
     const lampMat = new THREE.MeshBasicMaterial({
       color: options.timeOfDay === 'night' ? 0xfef3c7 : 0xe0f2fe,
     });
+    const shopWallMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.78 });
+    const shopRoofMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.8 });
+    const shopWinMat = new THREE.MeshBasicMaterial({
+      color: options.timeOfDay === 'day' ? 0xbae6fd : 0xfde68a,
+    });
+    const chevronMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
     for (let i = 0; i < 16; i++) {
       const grp = new THREE.Group();
@@ -402,14 +499,15 @@ export class HighwayScene {
         rail.position.set(side * 9.3, 0.45, 0);
         grp.add(rail);
 
-        // Oil Palm tree
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 6.2, 6), trunkMat);
-        trunk.position.set(side * (14 + (i % 3) * 3.5), 3.1, (i % 2) * 8);
-        grp.add(trunk);
+        // Reflective highway cat's-eye chevron reflector posts
+        const marker = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.14), chevronMat);
+        marker.position.set(side * 9.15, 0.92, 0);
+        grp.add(marker);
 
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(2.8, 2.2, 7), frondMat);
-        crown.position.set(trunk.position.x, 6.6, trunk.position.z);
-        grp.add(crown);
+        // Lush multi-frond Malaysian Oil Palm tree
+        const palm = createLushOilPalm(trunkMat, frondMat, 0.9 + (i % 3) * 0.14);
+        palm.position.set(side * (14.5 + (i % 3) * 3.5), 0, (i % 2) * 8);
+        grp.add(palm);
 
         // Overhead Streetlight every 2nd segment
         if (i % 2 === 0) {
@@ -425,6 +523,24 @@ export class HighwayScene {
           lamp.position.set(side * 8.0, 8.3, 0);
           grp.add(lamp);
         }
+      }
+
+      // Roadside Malaysian kampung house / shoplot silhouette
+      if (i % 3 === 1) {
+        const sSide = i % 2 === 0 ? -1 : 1;
+        const shop = new THREE.Group();
+        const walls = new THREE.Mesh(new THREE.BoxGeometry(8.5, 5.2, 11), shopWallMat);
+        walls.position.y = 2.6;
+        shop.add(walls);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.2, 4), shopRoofMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 6.2;
+        shop.add(roof);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.4, 7.2), shopWinMat);
+        win.position.set(-sSide * 4.3, 2.8, 0);
+        shop.add(win);
+        shop.position.set(sSide * 26, 0, 10);
+        grp.add(shop);
       }
 
       if (i % 4 === 0) {
@@ -524,6 +640,13 @@ export class HighwayScene {
     this.blockedCarGroup.position.set(HIGHWAY_LANE_X[3], 0, -5.2);
     this.tollGroup.add(this.blockedCarGroup);
 
+    // Jalur Gemilang flags flanking the Plaza Tol canopy
+    for (const side of [-1, 1]) {
+      const flag = createJalurGemilangFlag(5.6);
+      flag.position.set(side * 9.6, 6.5, -5.2);
+      this.tollGroup.add(flag);
+    }
+
     this.tollGroup.visible = false;
     this.scene.add(this.tollGroup);
 
@@ -576,15 +699,19 @@ export class HighwayScene {
       this.scene.add(built.group);
       this.trafficPool.push({
         group: built.group,
+        wheels: built.wheels,
+        wheelAngle: 0,
         kind: k,
         headlightMat: built.headlightMat,
         hazardMat: built.hazardMat,
       });
     }
 
-    // Smoke Pool & Player Car
+    // Smoke Pool, Collision Spark Pool & Player Car
     this.smokePool = new TireSmokePool(30);
     this.scene.add(this.smokePool.group);
+    this.sparkPool = new ImpactSparkPool(54);
+    this.scene.add(this.sparkPool.group);
 
     this.playerHandle = buildProceduralCar(options.playerCar, options.playerPaint, options.playerPlate);
     this.scene.add(this.playerHandle.group);
@@ -642,8 +769,12 @@ export class HighwayScene {
     this.renderer.setPixelRatio(q === 'low' ? 1 : q === 'medium' || isTouch ? Math.min(dpr, 1.5) : Math.min(dpr, 2.0));
   }
 
-  public triggerImpactShake(): void {
-    this.camShake = 0.28;
+  public triggerImpactShake(intensity = 0.28): void {
+    this.camShake = Math.max(this.camShake, intensity);
+  }
+
+  public emitCollisionSparks(x: number, y: number, z: number, dirX = 0, dirZ = -1, count = 16): void {
+    this.sparkPool.emitBurst(x, y, z, count, dirX, dirZ);
   }
 
   public updateFrame(params: {
@@ -666,6 +797,10 @@ export class HighwayScene {
   }): void {
     if (this.disposed) return;
     const { dt, playerX, playerZ } = params;
+
+    // Keep Sky Dome & KL Horizon Skyline anchored ahead of player
+    this.skyDome.mesh.position.set(playerX, 0, playerZ);
+    this.skyline.group.position.set(playerX * 0.25, -2, playerZ + 330);
 
     // Recycle repeating road chunks around playerZ
     for (const chunk of this.roadChunks) {
@@ -710,8 +845,9 @@ export class HighwayScene {
       this.aesGroup.visible = false;
     }
 
-    // Traffic pool sync
+    // Traffic pool sync (with spinning detailed alloy wheels, impact wobble & hazard blink)
     const flashOn = Math.floor(performance.now() / 160) % 2 === 0;
+    const hazardBlink = Math.floor(performance.now() / 240) % 2 === 0;
     for (let i = 0; i < this.trafficPool.length; i++) {
       const slot = this.trafficPool[i];
       const item = params.traffic[i];
@@ -721,7 +857,19 @@ export class HighwayScene {
       }
       slot.group.visible = true;
       slot.group.position.set(item.x, 0, item.z);
+      const wobble = (item.wobbleTimer ?? 0) > 0
+        ? Math.sin(performance.now() * 0.045) * Math.min(0.14, (item.wobbleTimer ?? 0) * 0.22)
+        : 0;
+      slot.group.rotation.y = wobble;
+      slot.group.rotation.z = wobble * 0.55;
       slot.headlightMat.color.setHex(item.flashing && flashOn ? 0xffffff : 0xfef9c3);
+      slot.hazardMat.color.setHex(
+        (item.hazardTimer ?? 0) > 0 && hazardBlink ? 0xf59e0b : 0x451a03
+      );
+      slot.wheelAngle += (item.speedMs / 0.36) * dt;
+      for (const w of slot.wheels) {
+        w.rotation.x = slot.wheelAngle;
+      }
     }
 
     // Player car
@@ -735,8 +883,9 @@ export class HighwayScene {
       Boolean(params.playerBoosting)
     );
     this.playerHandle.group.position.set(playerX, 0, playerZ);
-    this.playerHandle.group.rotation.y = params.playerSteerYaw;
-    this.playerHandle.group.rotation.z = -params.playerSteerYaw * 0.25;
+    const clampedYaw = Math.max(-0.32, Math.min(0.32, params.playerSteerYaw));
+    this.playerHandle.group.rotation.y = clampedYaw;
+    this.playerHandle.group.rotation.z = Math.max(-0.06, Math.min(0.06, -clampedYaw * 0.18));
 
     this.wheelAngle += (params.playerSpeedMs / Math.max(0.2, this.playerCar.visual.wheelRadius)) * dt;
     for (const w of this.playerHandle.wheels) {
@@ -744,6 +893,7 @@ export class HighwayScene {
     }
 
     this.smokePool.update(dt);
+    this.sparkPool.update(dt);
     this.camShake = Math.max(
       this.camShake - dt * 0.85,
       params.playerBoosting ? 0.05 : 0
@@ -786,6 +936,9 @@ export class HighwayScene {
     window.removeEventListener('resize', this.onResizeBound);
     this.playerHandle.dispose();
     this.smokePool.dispose();
+    this.sparkPool.dispose();
+    this.skyDome.dispose();
+    this.skyline.dispose();
     disposeObject3D(this.scene);
     this.studioEnv.dispose();
     this.renderer.renderLists.dispose();

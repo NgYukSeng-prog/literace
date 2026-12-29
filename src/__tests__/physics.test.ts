@@ -218,4 +218,57 @@ describe('LiteRace Physics & Tuning Engine', () => {
     expect(afterTap.boostActive).toBe(false);
     expect(afterTap.boostCharge).toBeGreaterThan(0.15);
   });
+
+  it('drops RPM and decelerates physically on throttle release, then climbs again on re-press', () => {
+    const s70Rs = CAR_BY_ID['proton-s70-rs'];
+    const tuning = getDefaultTuningForCar(s70Rs);
+    const perf = computeCarPerformance(s70Rs, tuning);
+
+    let state = createInitialVehicleState(perf);
+    // 1. Hold W (throttle = 1) for 2.2s to build speed and high RPM
+    for (let i = 0; i < 110; i++) {
+      state = stepVehiclePhysics(
+        state,
+        { throttle: 1, brake: 0, boostButton: false },
+        s70Rs,
+        tuning,
+        perf,
+        0.02
+      );
+    }
+    const peakRpm = state.rpm;
+    const peakSpeed = state.speedMs;
+    expect(peakRpm).toBeGreaterThan(3800);
+    expect(peakSpeed).toBeGreaterThan(10);
+
+    // 2. Release W (throttle = 0) for 1.8s -> RPM & speed MUST drop physically
+    for (let i = 0; i < 90; i++) {
+      state = stepVehiclePhysics(
+        state,
+        { throttle: 0, brake: 0, boostButton: false },
+        s70Rs,
+        tuning,
+        perf,
+        0.02
+      );
+    }
+    const coastRpm = state.rpm;
+    const coastSpeed = state.speedMs;
+    expect(coastRpm).toBeLessThan(peakRpm - 1000);
+    expect(coastSpeed).toBeLessThan(peakSpeed - 1.5);
+
+    // 3. Re-press W (throttle = 1) for 0.8s -> RPM surges back up sharply!
+    for (let i = 0; i < 40; i++) {
+      state = stepVehiclePhysics(
+        state,
+        { throttle: 1, brake: 0, boostButton: false },
+        s70Rs,
+        tuning,
+        perf,
+        0.02
+      );
+    }
+    expect(state.rpm).toBeGreaterThan(coastRpm + 800);
+    expect(state.speedMs).toBeGreaterThan(coastSpeed);
+  });
 });

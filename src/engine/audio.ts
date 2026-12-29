@@ -124,7 +124,7 @@ export class LiteRaceAudioEngine {
         this.ctx = new AudioCtx();
       }
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+        void this.ctx.resume().catch(() => {});
       }
       if (!this.initialized) {
         this.buildGraph(this.ctx);
@@ -674,6 +674,30 @@ export class LiteRaceAudioEngine {
     osc.stop(now + 0.2);
   }
 
+  public playScrapeSparks(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running' || !this.whiteNoiseBuf) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.whiteNoiseBuf;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(3400, now);
+    filter.frequency.exponentialRampToValueAtTime(1900, now + 0.14);
+    filter.Q.setValueAtTime(2.8, now);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.16);
+  }
+
   public silence(): void {
     if (!this.ctx || !this.masterGain || this.disposed) return;
     const now = this.ctx.currentTime;
@@ -718,8 +742,15 @@ export class LiteRaceAudioEngine {
     this.screechGain?.disconnect();
     this.masterGain?.disconnect();
     if (this.ctx) {
-      void this.ctx.close().catch(() => {});
+      const ctx = this.ctx;
       this.ctx = null;
+      if (ctx.state !== 'closed') {
+        try {
+          void ctx.close().catch(() => {});
+        } catch {
+          // Ignore already-closed AudioContext on React StrictMode double-unmount
+        }
+      }
     }
     this.initialized = false;
   }

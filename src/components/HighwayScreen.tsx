@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, CreditCard, Pause, Play, RotateCcw, Trophy, Wrench } from 'lucide-react';
 import { LiteRaceAudioEngine } from '../engine/audio';
 import {
+  resolveHighwayGuardrailCollision,
+  resolveHighwayTrafficCollision,
+  resolveTollPlazaObstacleCollision,
+} from '../engine/collision';
+import {
   AES_INTERVAL_M,
   calculateHighwayRewardRm,
   evaluateAesCamera,
@@ -63,7 +68,10 @@ interface SimTrafficCar extends TrafficRenderItem {
   length: number;
   width: number;
   nearMissed: boolean;
-  collided: boolean;
+  hitCooldownS: number;
+  wobbleTimer: number;
+  hazardTimer: number;
+  lateralVelMs: number;
 }
 
 const CAMERA_CYCLE: CameraMode[] = ['chase', 'hood', 'bumper'];
@@ -254,7 +262,10 @@ export function HighwayScreen({
         width,
         flashing,
         nearMissed: false,
-        collided: false,
+        hitCooldownS: 0,
+        wobbleTimer: 0,
+        hazardTimer: 0,
+        lateralVelMs: 0,
       };
     };
 
@@ -374,18 +385,80 @@ export function HighwayScreen({
         score += (speedKmh - 120) * 0.25 * combo * dt;
       }
 
-      // Lateral steering (Left = -X on our camera looking +Z? Wait: camera at -Z looking +Z -> +X is LEFT, -X is RIGHT!)
-      // Verify: forward=(0,0,1), up=(0,1,0), right = forward × up = (-1,0,0)!
-      // So steerRight (+1) MUST move player toward -X, and steerLeft (-1) toward +X!
+      // Lateral steering (camera at -Z looking +Z -> +X is LEFT, -X is RIGHT)
       const latSpeed = (5.8 + Math.min(4.8, state.speedMs * 0.1)) * dt;
-      playerX = Math.max(-8.8, Math.min(7.2, playerX - snap.steer * latSpeed));
+      playerX -= snap.steer * latSpeed;
       const targetYaw = -snap.steer * 0.14;
-      steerYaw += (targetYaw - steerYaw) * Math.min(1, dt * 10);
+      steerYaw = Math.max(-0.32, Math.min(0.32, steerYaw + (targetYaw - steerYaw) * Math.min(1, dt * 10)));
 
-      // Update traffic & near-misses / collisions
+      // Solid steel guardrail collision (relaxes left side inside R&R bay)
+      const inRnrZone = Math.abs(state.distanceM - nextRnrZ) < 28;
+      const railHit = resolveHighwayGuardrailCollision(
+        playerX,
+        playerCar.visual.width * 0.5,
+        state.speedMs,
+        inRnrZone
+      );
+      if (railHit.collided) {
+        playerX = railHit.playerX;
+        state = { ...state, speedMs: railHit.playerSpeedMs };
+        steerYaw = Math.max(-0.28, Math.min(0.28, railHit.yawImpulse));
+        scene.emitCollisionSparks(railHit.contactX, 0.58, state.distanceM, railHit.sparkDirX, -0.6, 12);
+        scene.triggerImpactShake(0.16);
+        audio.playScrapeSparks();
+      }
+
+      // Solid Plaza Tol concrete booth islands & stalled blocked-lane car
+      if (Math.abs(state.distanceM - nextTollZ) < 16) {
+        const blockedLaneIdx = tollLanes.indexOf('blocked');
+        const tollHit = resolveTollPlazaObstacleCollision({
+          playerX,
+          playerZ: state.distanceM,
+          playerWidth: playerCar.visual.width,
+          playerLength: playerCar.visual.length,
+          playerSpeedMs: state.speedMs,
+          tollZ: nextTollZ,
+          blockedLaneIdx,
+        });
+        if (tollHit.collided) {
+          playerX = tollHit.playerX;
+          state = {
+            ...state,
+            distanceM: tollHit.playerZ,
+            speedMs: tollHit.playerSpeedMs,
+          };
+          steerYaw = Math.max(-0.32, Math.min(0.32, steerYaw + tollHit.yawImpulse));
+          scene.emitCollisionSparks(
+            tollHit.contactX,
+            tollHit.contactY,
+            tollHit.contactZ,
+            tollHit.sparkDirX,
+            tollHit.sparkDirZ,
+            18
+          );
+          scene.triggerImpactShake(0.3);
+          audio.playImpactThud();
+          audio.playScrapeSparks();
+          if (tollHit.obstacle === 'blocked_car') {
+            setBanner('STALLED CAR HIT! SWITCH LANE', 'rose', 1.4);
+          } else {
+            setBanner('TOLL BOOTH IMPACT!', 'rose', 1.1);
+          }
+        }
+      }
+
+      // Update traffic & solid car-to-car collisions (zero ghosting!) / near-misses
       for (let i = 0; i < traffic.length; i++) {
         const t = traffic[i];
         t.z += t.speedMs * dt;
+        t.hitCooldownS = Math.max(0, t.hitCooldownS - dt);
+        t.wobbleTimer = Math.max(0, t.wobbleTimer - dt);
+        t.hazardTimer = Math.max(0, t.hazardTimer - dt);
+        if (Math.abs(t.lateralVelMs) > 0.05) {
+          t.x = Math.max(-6.8, Math.min(6.8, t.x + t.lateralVelMs * dt));
+          t.lateralVelMs *= Math.exp(-dt * 6);
+        }
+
         // Recycle behind player
         if (t.z < state.distanceM - 28) {
           const recycled = spawnTrafficAt(t.id, state.distanceM + 260 + Math.random() * 140);
@@ -397,38 +470,67 @@ export function HighwayScreen({
           t.z += 65;
         }
 
-        const dx = Math.abs(playerX - t.x);
-        const dz = Math.abs(state.distanceM - t.z);
-        const hitX = (t.width + playerCar.visual.width) * 0.45;
-        const hitZ = (t.length + playerCar.visual.length) * 0.45;
+        const hit = resolveHighwayTrafficCollision({
+          playerX,
+          playerZ: state.distanceM,
+          playerWidth: playerCar.visual.width,
+          playerLength: playerCar.visual.length,
+          playerSpeedMs: state.speedMs,
+          traffic: t,
+        });
 
-        if (!t.collided && dx < hitX && dz < hitZ) {
-          t.collided = true;
-          crashes += 1;
-          combo = 1;
-          score = Math.max(0, score - 250);
-          state = { ...state, speedMs: state.speedMs * 0.48 };
-          playerX += playerX < t.x ? -1.4 : 1.4;
-          scene.triggerImpactShake();
-          audio.playImpactThud();
-          setBanner('TRAFFIC BUMP! -250', 'rose', 1.2);
-        } else if (
-          !t.nearMissed &&
-          !t.collided &&
-          speedKmh > 120 &&
-          dz < hitZ + 2.2 &&
-          dx >= hitX &&
-          dx < hitX + 1.35 &&
-          t.z < state.distanceM + 1.5
-        ) {
-          t.nearMissed = true;
-          nearMisses += 1;
-          combo = Math.min(5, combo + 1);
-          comboTimer = 4.2;
-          const pts = 150 * combo;
-          score += pts;
-          state = addBoostCharge(state, 0.18);
-          setBanner(`NEAR MISS x${combo}! +${pts} · +BOOST`, 'cyan', 1.0);
+        if (hit.collided) {
+          playerX = hit.playerX;
+          state = {
+            ...state,
+            distanceM: hit.playerZ,
+            speedMs: hit.playerSpeedMs,
+          };
+          steerYaw = Math.max(-0.32, Math.min(0.32, steerYaw + hit.yawImpulse));
+          scene.emitCollisionSparks(
+            hit.contactX,
+            hit.contactY,
+            hit.contactZ,
+            hit.sparkDirX,
+            hit.sparkDirZ,
+            hit.kind === 'rear_end' ? 20 : 14
+          );
+          if (hit.shouldPenalize) {
+            crashes += 1;
+            combo = 1;
+            score = Math.max(0, score - 250);
+            scene.triggerImpactShake(hit.kind === 'rear_end' ? 0.34 : 0.22);
+            audio.playImpactThud();
+            audio.playScrapeSparks();
+            setBanner(
+              hit.kind === 'rear_end' ? 'REAR-END CRASH! -250' : 'SIDE-SWIPE! -250',
+              'rose',
+              1.2
+            );
+          }
+        } else {
+          const dx = Math.abs(playerX - t.x);
+          const dz = Math.abs(state.distanceM - t.z);
+          const hitX = (t.width + playerCar.visual.width) * 0.48;
+          const hitZ = (t.length + playerCar.visual.length) * 0.48;
+          if (
+            !t.nearMissed &&
+            t.hitCooldownS <= 0 &&
+            speedKmh > 120 &&
+            dz < hitZ + 2.2 &&
+            dx >= hitX &&
+            dx < hitX + 1.35 &&
+            t.z < state.distanceM + 1.5
+          ) {
+            t.nearMissed = true;
+            nearMisses += 1;
+            combo = Math.min(5, combo + 1);
+            comboTimer = 4.2;
+            const pts = 150 * combo;
+            score += pts;
+            state = addBoostCharge(state, 0.18);
+            setBanner(`NEAR MISS x${combo}! +${pts} · +BOOST`, 'cyan', 1.0);
+          }
         }
       }
 

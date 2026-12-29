@@ -3,6 +3,13 @@ import { POWERTRAIN_THEMES } from '../../data/cars';
 import type { CarSpec, GraphicsQuality, TimeOfDay } from '../../types';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
+import {
+  createJalurGemilangFlag,
+  createMalaysiaSkyDome,
+  createMalaysiaSkylineGroup,
+  type MalaysiaSkylineHandle,
+  type SkyDomeHandle,
+} from './malaysiaBackdrop';
 import { tryLoadGlbCar } from './modelLoader';
 import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
@@ -105,6 +112,8 @@ export class ShowcaseScene {
   private readonly floorMat: THREE.MeshStandardMaterial;
   private readonly ringMat: THREE.MeshStandardMaterial;
   private readonly turretGroup: THREE.Group;
+  private readonly skyDome: SkyDomeHandle;
+  private readonly skyline: MalaysiaSkylineHandle;
   private readonly studioEnv: StudioEnvHandle;
   private readonly resizeObserver: ResizeObserver;
 
@@ -143,13 +152,13 @@ export class ShowcaseScene {
     this.graphics = options.graphics;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(BACKDROPS[options.timeOfDay].fog, 0.045);
+    this.scene.fog = new THREE.FogExp2(BACKDROPS[options.timeOfDay].fog, 0.012);
     this.scene.background = new THREE.Color(BACKDROPS[options.timeOfDay].bg);
 
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
 
-    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 640);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: options.graphics !== 'low',
@@ -169,6 +178,20 @@ export class ShowcaseScene {
 
     // Studio PMREM reflections for clearcoat paint, chrome, and automotive glass
     this.studioEnv = setupStudioEnvironment(this.renderer, this.scene, options.timeOfDay);
+
+    // Malaysian Atmospheric Sky Dome, KLCC/Merdeka 118/Menara KL Horizon Skyline & Paddock Flags
+    this.skyDome = createMalaysiaSkyDome(options.timeOfDay, 420);
+    this.scene.add(this.skyDome.mesh);
+    this.skyline = createMalaysiaSkylineGroup(options.timeOfDay, 0.78);
+    this.skyline.group.position.set(-165, -8, -265);
+    this.skyline.group.rotation.y = 0.58;
+    this.scene.add(this.skyline.group);
+    for (const side of [-1, 1]) {
+      const flag = createJalurGemilangFlag(5.2);
+      flag.position.set(side * 5.2, -0.14, -5.8);
+      flag.rotation.y = 0.45;
+      this.scene.add(flag);
+    }
 
     // Lighting rig
     const preset = BACKDROPS[options.timeOfDay];
@@ -371,6 +394,8 @@ export class ShowcaseScene {
     this.rimLight.color.setHex(preset.rimColor);
     this.rimLight.intensity = preset.rimInt;
     this.floorMat.color.setHex(preset.floorColor);
+    this.skyDome.setTimeOfDay(tod);
+    this.skyline.setTimeOfDay(tod);
     this.studioEnv.setTimeOfDay(tod);
   }
 
@@ -537,6 +562,8 @@ export class ShowcaseScene {
     }
 
     disposeObject3D(this.scene);
+    this.skyDome.dispose();
+    this.skyline.dispose();
     this.studioEnv.dispose();
     this.renderer.renderLists.dispose();
     this.renderer.dispose();

@@ -3,6 +3,14 @@ import type { CarSpec, GraphicsQuality, TimeOfDay } from '../../types';
 import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
+import {
+  createJalurGemilangFlag,
+  createLushOilPalm,
+  createMalaysiaSkyDome,
+  createMalaysiaSkylineGroup,
+  type MalaysiaSkylineHandle,
+  type SkyDomeHandle,
+} from './malaysiaBackdrop';
 import { tryLoadGlbCar } from './modelLoader';
 import { TireSmokePool } from './particles';
 import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
@@ -206,6 +214,8 @@ export class DragScene {
   private playerHandle: ProceduralCarHandle;
   private rivalHandle: ProceduralCarHandle | null = null;
   private readonly smokePool: TireSmokePool;
+  private readonly skyDome: SkyDomeHandle;
+  private readonly skyline: MalaysiaSkylineHandle;
   private readonly studioEnv: StudioEnvHandle;
   private readonly resizeObserver: ResizeObserver;
 
@@ -240,7 +250,7 @@ export class DragScene {
     const palette = ENV_PALETTES[options.timeOfDay];
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.bg);
-    this.scene.fog = new THREE.FogExp2(palette.fog, 0.0042);
+    this.scene.fog = new THREE.FogExp2(palette.fog, 0.0022);
 
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
@@ -273,6 +283,13 @@ export class DragScene {
     this.scene.add(this.keyLight);
 
     this.applyGraphics(options.graphics);
+
+    // Malaysian Atmospheric Sky Dome & Kuala Lumpur Horizon Skyline
+    this.skyDome = createMalaysiaSkyDome(options.timeOfDay, 480);
+    this.scene.add(this.skyDome.mesh);
+    this.skyline = createMalaysiaSkylineGroup(options.timeOfDay, 1.4);
+    this.skyline.group.position.set(0, -1, 355);
+    this.scene.add(this.skyline.group);
 
     // Surrounding ground
     const groundMat = new THREE.MeshStandardMaterial({
@@ -517,6 +534,39 @@ export class DragScene {
       stripe.position.set(-11.8, 10.6, z);
       this.scene.add(stripe);
     }
+
+    // Opposite-side Sepang Pit Building & Race Control Tower
+    const pitBuilding = new THREE.Mesh(new THREE.BoxGeometry(10, 8.2, 160), tierMat);
+    pitBuilding.position.set(19, 4.1, 110);
+    this.scene.add(pitBuilding);
+    const towerShaft = new THREE.Mesh(new THREE.BoxGeometry(4.5, 22, 5.2), tierMat);
+    towerShaft.position.set(19, 11, 22);
+    this.scene.add(towerShaft);
+    const towerPod = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 4.8, 7.6),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.32 })
+    );
+    towerPod.position.set(19, 23.5, 22);
+    this.scene.add(towerPod);
+
+    // Jalur Gemilang flags & lush oil palms lining the Sepang drag strip
+    const palmTrunk = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+    const palmFrond = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.84 });
+    for (let z = 18; z <= 380; z += 56) {
+      const flagR = createJalurGemilangFlag(6.2);
+      flagR.position.set(11.4, 1.3, z);
+      this.scene.add(flagR);
+      const flagL = createJalurGemilangFlag(6.2);
+      flagL.position.set(-11.4, 1.3, z + 24);
+      this.scene.add(flagL);
+
+      const palmR = createLushOilPalm(palmTrunk, palmFrond, 1.0 + ((z / 56) % 2) * 0.2);
+      palmR.position.set(28, 0, z + 12);
+      this.scene.add(palmR);
+      const palmL = createLushOilPalm(palmTrunk, palmFrond, 1.1);
+      palmL.position.set(-30, 0, z + 18);
+      this.scene.add(palmL);
+    }
   }
 
   private buildGantry(
@@ -659,6 +709,8 @@ export class DragScene {
     }
 
     this.smokePool.update(dt);
+    this.skyDome.mesh.position.set(0, 0, params.playerZ);
+    this.skyline.group.position.set(0, -1, params.playerZ + 355);
     this.camShake = Math.max(
       this.camShake - dt * 0.4,
       params.playerFlame * 0.04 +
@@ -721,6 +773,8 @@ export class DragScene {
     this.playerHandle.dispose();
     this.rivalHandle?.dispose();
     this.smokePool.dispose();
+    this.skyDome.dispose();
+    this.skyline.dispose();
     disposeObject3D(this.scene);
     this.studioEnv.dispose();
     this.renderer.renderLists.dispose();

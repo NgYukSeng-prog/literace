@@ -4,8 +4,16 @@ import type { CarSpec, GraphicsQuality, TimeOfDay } from '../../types';
 import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
 import { disposeObject3D } from './dispose';
+import {
+  createJalurGemilangFlag,
+  createLushOilPalm,
+  createMalaysiaSkyDome,
+  createMalaysiaSkylineGroup,
+  type MalaysiaSkylineHandle,
+  type SkyDomeHandle,
+} from './malaysiaBackdrop';
 import { tryLoadGlbCar } from './modelLoader';
-import { TireSmokePool } from './particles';
+import { ImpactSparkPool, TireSmokePool } from './particles';
 import { setupStudioEnvironment, type StudioEnvHandle } from './studioLighting';
 
 export interface SepangSceneOptions {
@@ -179,6 +187,9 @@ export class SepangScene {
   private readonly camera: THREE.PerspectiveCamera;
   private playerHandle: ProceduralCarHandle;
   private readonly smokePool: TireSmokePool;
+  private readonly sparkPool: ImpactSparkPool;
+  private readonly skyDome: SkyDomeHandle;
+  private readonly skyline: MalaysiaSkylineHandle;
   private readonly studioEnv: StudioEnvHandle;
   private readonly racingLineMesh: THREE.Mesh;
   private readonly resizeObserver: ResizeObserver;
@@ -229,6 +240,14 @@ export class SepangScene {
     this.scene.add(sun);
 
     this.applyGraphics(options.graphics);
+
+    // Malaysian Atmospheric Sky Dome & Distant Kuala Lumpur Skyline (ahead of Pit Straight +Z!)
+    this.skyDome = createMalaysiaSkyDome(options.timeOfDay, 540);
+    this.scene.add(this.skyDome.mesh);
+    this.skyline = createMalaysiaSkylineGroup(options.timeOfDay, 1.65);
+    this.skyline.group.position.set(70, -2, 465);
+    this.skyline.group.rotation.y = Math.PI;
+    this.scene.add(this.skyline.group);
 
     // Base grass terrain
     const grass = new THREE.Mesh(
@@ -356,7 +375,7 @@ export class SepangScene {
       this.scene.add(post);
     }
 
-    // Scattered Tropical Palms around outer infield
+    // Scattered Tropical Lush Oil Palms & Jalur Gemilang flags around infield
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
     for (let i = 0; i < 42; i++) {
@@ -366,16 +385,35 @@ export class SepangScene {
       const dist = gw + 8 + (i % 4) * 5;
       const tx = pt.x + pt.nx * side * dist;
       const tz = pt.z + pt.nz * side * dist;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.4, 7.2, 6), trunkMat);
-      trunk.position.set(tx, 3.6, tz);
-      this.scene.add(trunk);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(3.2, 2.6, 7), leafMat);
-      crown.position.set(tx, 7.8, tz);
-      this.scene.add(crown);
+      const palm = createLushOilPalm(trunkMat, leafMat, 0.95 + (i % 3) * 0.14);
+      palm.position.set(tx, 0, tz);
+      this.scene.add(palm);
+
+      if (i % 7 === 0) {
+        const flag = createJalurGemilangFlag(6.6);
+        flag.position.set(pt.x - pt.nx * side * (gw + 2), 0, pt.z - pt.nz * side * (gw + 2));
+        this.scene.add(flag);
+      }
     }
+
+    // Sepang Pit Building & Race Control Tower on main straight
+    const pitTower = new THREE.Mesh(
+      new THREE.BoxGeometry(8, 22, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 })
+    );
+    pitTower.position.set(-22, 11, -30);
+    this.scene.add(pitTower);
+    const towerDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(11, 4.5, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 })
+    );
+    towerDeck.position.set(-22, 23, -30);
+    this.scene.add(towerDeck);
 
     this.smokePool = new TireSmokePool(34);
     this.scene.add(this.smokePool.group);
+    this.sparkPool = new ImpactSparkPool(42);
+    this.scene.add(this.sparkPool.group);
 
     this.playerHandle = buildProceduralCar(options.playerCar, options.playerPaint, options.playerPlate);
     this.scene.add(this.playerHandle.group);
@@ -416,6 +454,13 @@ export class SepangScene {
     this.renderer.setPixelRatio(
       q === 'low' ? 1 : q === 'medium' || isTouch ? Math.min(dpr, 1.5) : Math.min(dpr, 2.0)
     );
+  }
+
+  public emitBarrierSparks(s: number, lateralM: number, sideSign: number): void {
+    const pt = sampleSepangAtS(s);
+    const sx = pt.x + pt.nx * lateralM;
+    const sz = pt.z + pt.nz * lateralM;
+    this.sparkPool.emitBurst(sx, 0.72, sz, 14, -pt.nx * sideSign, -pt.tz);
   }
 
   public updateFrame(params: {
@@ -465,6 +510,8 @@ export class SepangScene {
       this.smokePool.emit(rearX, 0.2, rearZ, 0, 0.85, 0, 0xe2e8f0, 0.5 + params.smokeIntensity * 0.4);
     }
     this.smokePool.update(dt);
+    this.sparkPool.update(dt);
+    this.skyDome.mesh.position.set(px, 0, pz);
 
     const fovBoost = Math.min(24, params.speedMs * 0.25 + (params.boosting ? 8 : 0));
     if (this.cameraMode === 'hood') {
@@ -506,6 +553,9 @@ export class SepangScene {
     window.removeEventListener('resize', this.onResizeBound);
     this.playerHandle.dispose();
     this.smokePool.dispose();
+    this.sparkPool.dispose();
+    this.skyDome.dispose();
+    this.skyline.dispose();
     disposeObject3D(this.scene);
     this.studioEnv.dispose();
     this.renderer.renderLists.dispose();

@@ -174,7 +174,10 @@ export function stepVehiclePhysics(
       }
     }
   } else if (maxGear > 1 && next.shiftCooldownSec <= 0) {
-    // Automatic / DCT / CVT / Simulated e-Shift upshift & downshift
+    // Automatic / DCT / CVT / Simulated e-Shift upshift, coast-upshift, kickdown & downshift
+    const preGearRatio = perf.gearRatios[Math.max(0, Math.min(maxGear - 1, next.gear - 1))];
+    const preCoupledRpm = (next.speedMs / (2 * Math.PI * wheelR)) * 60 * preGearRatio * perf.finalDrive;
+
     if (next.rpm >= redline * 0.94 && next.gear < maxGear && throttle > 0.25) {
       next.gear += 1;
       next.shiftCooldownSec = getShiftDelaySec(car, tuning);
@@ -189,6 +192,27 @@ export function stepVehiclePhysics(
         next.flameIntensity = Math.max(next.flameIntensity, 0.75);
       }
       if (isEv && car.hasSimulatedEShift) next.simulatedEShiftKick = 0.8;
+    } else if (
+      throttle <= 0.05 &&
+      next.rpm > redline * 0.54 &&
+      next.gear < maxGear &&
+      next.speedMs > 5.5
+    ) {
+      // Coast-upshift on lift-off so RPM settles smoothly into cruising gear
+      next.gear += 1;
+      next.shiftCooldownSec = 0.22;
+      if (next.boostBar > 0.35) {
+        next.bovTrigger = Math.max(next.bovTrigger, Math.min(1, next.boostBar / 1.6));
+      }
+    } else if (throttle > 0.65 && preCoupledRpm < redline * 0.55 && next.gear > 1) {
+      // Re-throttle kickdown so pressing W again surges RPM sharply upward
+      const lowerRatio = perf.gearRatios[Math.max(0, next.gear - 2)];
+      const lowerCoupledRpm =
+        (next.speedMs / (2 * Math.PI * wheelR)) * 60 * lowerRatio * perf.finalDrive;
+      if (lowerCoupledRpm < redline * 0.86) {
+        next.gear -= 1;
+        next.shiftCooldownSec = 0.12;
+      }
     } else if (next.rpm < redline * 0.42 && next.gear > 1 && next.speedMs > 2) {
       next.gear -= 1;
       next.shiftCooldownSec = 0.08;
@@ -201,17 +225,47 @@ export function stepVehiclePhysics(
   const wheelRpm = (next.speedMs / (2 * Math.PI * wheelR)) * 60;
   const coupledRpm = wheelRpm * totalRatio;
 
+  let targetRpm: number;
   if (isEv && !car.hasSimulatedEShift) {
-    next.rpm = Math.min(redline, Math.max(0, coupledRpm));
+    targetRpm = Math.min(redline, Math.max(0, throttle > 0.05 ? coupledRpm : coupledRpm * 0.72));
   } else if (throttle > 0.05) {
-    // Smooth clutch / DCT / torque-converter slip floor prevents RPM cliff after 3 m/s
-    const slipBlend = Math.max(0, 1 - next.speedMs / 9);
+    // Smooth clutch / DCT / torque-converter slip floor prevents RPM cliff after launch
+    const slipBlend = Math.max(0, 1 - next.speedMs / 10);
     const launchFloor =
       perf.idleRpm + throttle * slipBlend * (redline * 0.48 - perf.idleRpm);
-    next.rpm = Math.min(redline * 1.02, Math.max(perf.idleRpm, launchFloor, coupledRpm));
+    const loadLead =
+      throttle *
+        (car.transmission === 'CVT' ? 900 : 380) *
+        (1 - Math.min(0.7, next.speedMs / 45)) +
+      next.wheelspinRatio * 1100;
+    targetRpm = Math.min(
+      redline * 1.02,
+      Math.max(perf.idleRpm, launchFloor, coupledRpm + loadLead)
+    );
   } else {
-    next.rpm = Math.min(redline * 1.02, Math.max(perf.idleRpm, coupledRpm));
+    // Off-throttle drivetrain unload: clutch smoothly releases toward idle at low speed,
+    // and unloaded coasting RPM drops noticeably as engine braking slows the vehicle.
+    const clutchFactor = Math.max(0, Math.min(1, (next.speedMs - 1.5) / 4.0));
+    targetRpm = Math.min(
+      redline * 1.02,
+      Math.max(perf.idleRpm, coupledRpm * 0.62 * clutchFactor)
+    );
   }
+
+  // Smooth flywheel inertia: snappy climb on throttle, physical decay on release
+  if (targetRpm >= state.rpm) {
+    const tauUp = 0.045;
+    next.rpm = state.rpm + (targetRpm - state.rpm) * (1 - Math.exp(-dt / tauUp));
+    if (!isEv && throttle > 0.5 && next.shiftCooldownSec <= 0) {
+      next.rpm = Math.max(next.rpm, Math.min(redline * 1.02, coupledRpm));
+    }
+  } else {
+    const tauDown = 0.24;
+    next.rpm = state.rpm + (targetRpm - state.rpm) * (1 - Math.exp(-dt / tauDown));
+  }
+  next.rpm = isEv && !car.hasSimulatedEShift
+    ? Math.max(0, Math.min(redline, next.rpm))
+    : Math.max(perf.idleRpm, Math.min(redline * 1.02, next.rpm));
 
   // Turbo / Supercharger boost spool & heat soak
   if (perf.isSupercharged) {
@@ -305,17 +359,30 @@ export function stepVehiclePhysics(
     next.wheelspinRatio = 0;
   }
 
-  // Resistances: aero drag, rolling resistance, braking, and EV regen
+  // Resistances: aero drag, rolling resistance, braking, ICE engine braking, and EV regen
   const dragForceN = 0.5 * AIR_DENSITY * car.dragCd * car.frontalAreaM2 * next.speedMs * next.speedMs;
   const rollingForceN =
     next.speedMs > 0.05 ? ROLLING_RESISTANCE_COEFF * normalForce : 0;
   const brakeForceN = brake > 0 ? brake * normalForce * Math.min(1.25, perf.tireMu * 0.95) : 0;
+  const engineBrakeForceN =
+    !isEv && throttle < 0.05 && state.speedMs > 0.4
+      ? (() => {
+          const rpmFrac = Math.max(
+            0,
+            Math.min(1, (state.rpm - perf.idleRpm) / Math.max(1000, redline - perf.idleRpm))
+          );
+          const gearLeverage = Math.min(2.6, totalRatio / 4.2);
+          const engineBrakeDecelMs2 = (0.75 + rpmFrac * 2.15) * gearLeverage;
+          return engineBrakeDecelMs2 * perf.curbWeightKg;
+        })()
+      : 0;
   const regenForceN =
     throttle < 0.05 && next.speedMs > 0.8 && (isEv || car.powertrain === 'hybrid')
       ? perf.regenDecelMs2 * perf.curbWeightKg
       : 0;
 
-  const netForceN = driveForceN - dragForceN - rollingForceN - brakeForceN - regenForceN;
+  const netForceN =
+    driveForceN - dragForceN - rollingForceN - brakeForceN - engineBrakeForceN - regenForceN;
   const accelMs2 = netForceN / perf.curbWeightKg;
 
   next.accelMs2 = accelMs2;
