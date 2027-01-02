@@ -389,7 +389,7 @@ export function SepangScreen({
       }
 
       hudTimer += dt;
-      if (hudTimer >= 0.04) {
+      if (hudTimer >= 0.016) {
         hudTimer = 0;
         const pNow = sampleSepangAtS(trackS);
         const mm = getMinimapCoords(pNow.x + pNow.nx * lateralM, pNow.z + pNow.nz * lateralM);

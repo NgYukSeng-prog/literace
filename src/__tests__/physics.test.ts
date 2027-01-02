@@ -271,4 +271,66 @@ describe('LiteRace Physics & Tuning Engine', () => {
     expect(state.rpm).toBeGreaterThan(coastRpm + 800);
     expect(state.speedMs).toBeGreaterThan(coastSpeed);
   });
+
+  it('delivers >= 85% peak torque at 2,000 RPM on modern turbo petrol and turbodiesel cars', () => {
+    for (const id of ['proton-s70-rs', 'toyota-hilux-grs']) {
+      const car = CAR_BY_ID[id];
+      const tuning = getDefaultTuningForCar(car);
+      const perf = computeCarPerformance(car, tuning);
+      const boostAt2k = perf.maxBoostBar * 0.92;
+      const tqAt2k = evaluateTorqueCurveNm(car, tuning, perf, 2000, boostAt2k, 8);
+      expect(tqAt2k).toBeGreaterThanOrEqual(perf.peakTorqueNm * 0.85);
+
+      // Standing acceleration pulls briskly right through 1,800-2,500 RPM
+      let state = createInitialVehicleState(perf);
+      for (let i = 0; i < 40; i++) {
+        state = stepVehiclePhysics(
+          state,
+          { throttle: 1, brake: 0, boostButton: false },
+          car,
+          tuning,
+          perf,
+          0.02
+        );
+      }
+      expect(state.rpm).toBeGreaterThan(2000);
+      expect(state.speedMs).toBeGreaterThan(4.0);
+    }
+  });
+
+  it('responds sensitively to a 0.15s throttle blip and decays smoothly within 0.6s', () => {
+    const s70Rs = CAR_BY_ID['proton-s70-rs'];
+    const tuning = getDefaultTuningForCar(s70Rs);
+    const perf = computeCarPerformance(s70Rs, tuning);
+
+    let state = createInitialVehicleState(perf);
+    const idleRpm = state.rpm;
+
+    // 0.15s throttle tap (15 * 0.01s)
+    for (let i = 0; i < 15; i++) {
+      state = stepVehiclePhysics(
+        state,
+        { throttle: 1, brake: 0, boostButton: false },
+        s70Rs,
+        tuning,
+        perf,
+        0.01
+      );
+    }
+    const afterBlipRpm = state.rpm;
+    expect(afterBlipRpm - idleRpm).toBeGreaterThanOrEqual(500);
+
+    // Release for 0.6s (60 * 0.01s)
+    for (let i = 0; i < 60; i++) {
+      state = stepVehiclePhysics(
+        state,
+        { throttle: 0, brake: 0, boostButton: false },
+        s70Rs,
+        tuning,
+        perf,
+        0.01
+      );
+    }
+    expect(state.rpm).toBeLessThan(afterBlipRpm - 350);
+  });
 });

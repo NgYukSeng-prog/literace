@@ -168,25 +168,25 @@ export function evaluateTorqueCurveNm(
 
   const rpmNorm = Math.max(0.08, Math.min(1.05, rpm / Math.max(1000, perf.effectiveRedlineRpm)));
 
-  // Base atmospheric torque shape across RPM
-  let shape = 0.72;
+  // Base atmospheric torque shape across RPM (real-life strong low-end torque at 2,000 RPM)
+  let shape = 0.8;
   if (car.powertrain === 'diesel') {
-    // Low-RPM massive grunt peaking ~35%-55% of redline, tapering at top end
-    if (rpmNorm < 0.35) {
-      shape = 0.58 + (rpmNorm / 0.35) * 0.42;
-    } else if (rpmNorm <= 0.62) {
-      shape = 1.0 - (rpmNorm - 0.35) * 0.14;
+    // Low-RPM massive grunt strong right off idle, peak plateau ~1,400-2,600 RPM
+    if (rpmNorm < 0.3) {
+      shape = 0.84 + (rpmNorm / 0.3) * 0.16;
+    } else if (rpmNorm <= 0.58) {
+      shape = 1.0 - (rpmNorm - 0.3) * 0.1;
     } else {
-      shape = Math.max(0.58, 0.96 - (rpmNorm - 0.62) * 0.95);
+      shape = Math.max(0.62, 1.0 - (rpmNorm - 0.58) * 0.9);
     }
   } else if (car.powertrain === 'hybrid') {
-    // Hybrid combines flat electric assist low down with ICE mid-to-top pull
+    // Hybrid combines flat electric assist low down with strong ICE mid-to-top pull
     const iceShape =
-      rpmNorm < 0.45
-        ? 0.66 + (rpmNorm / 0.45) * 0.3
-        : rpmNorm <= 0.82
-          ? 0.96 + (rpmNorm - 0.45) * 0.1
-          : Math.max(0.76, 1.0 - (rpmNorm - 0.82) * 0.8);
+      rpmNorm < 0.35
+        ? 0.78 + (rpmNorm / 0.35) * 0.16
+        : rpmNorm <= 0.78
+          ? 0.94 + ((rpmNorm - 0.35) / 0.43) * 0.06
+          : Math.max(0.78, 1.0 - (rpmNorm - 0.78) * 0.8);
     const electricFade = Math.max(0, 1 - speedMs / 48); // strong e-assist up to ~170 km/h
     const baseIceTorque = perf.baseAtmoTorqueNm * iceShape;
     const boostMult = perf.maxBoostBar > 0 ? 1 + (perf.isSupercharged ? 0.46 : 0.6) * currentBoostBar : 1;
@@ -198,19 +198,21 @@ export function evaluateTorqueCurveNm(
     const vtecBump =
       tuning.soundProfile === 'vtec_screamer' && rpm > 5500 ? 0.06 : 0;
     if (car.powertrain === 'petrol_turbo') {
-      if (rpmNorm < 0.32) {
-        shape = 0.6 + (rpmNorm / 0.32) * 0.28;
-      } else if (rpmNorm <= 0.58) {
-        shape = 0.88 + ((rpmNorm - 0.32) / 0.26) * 0.12;
+      // Modern direct-injected turbo: flat torque table strong from ~1,800-2,000 RPM
+      if (rpmNorm < 0.28) {
+        shape = 0.8 + (rpmNorm / 0.28) * 0.17;
+      } else if (rpmNorm <= 0.66) {
+        shape = 0.97 + ((rpmNorm - 0.28) / 0.38) * 0.03;
       } else {
-        shape = Math.max(0.68, 1.0 - ((rpmNorm - 0.58) / 0.44) * 0.28);
+        shape = Math.max(0.74, 1.0 - ((rpmNorm - 0.66) / 0.38) * 0.26);
       }
-    } else if (rpmNorm < 0.32) {
-      shape = 0.6 + (rpmNorm / 0.32) * 0.25;
-    } else if (rpmNorm < 0.72) {
-      shape = 0.85 + ((rpmNorm - 0.32) / 0.4) * 0.15;
+    } else if (rpmNorm < 0.3) {
+      // Modern Dual-VVT-i NA: punchy low-end response at 2,000 RPM
+      shape = 0.78 + (rpmNorm / 0.3) * 0.12;
+    } else if (rpmNorm < 0.7) {
+      shape = 0.9 + ((rpmNorm - 0.3) / 0.4) * 0.1;
     } else {
-      shape = Math.max(0.74, 1.0 - ((rpmNorm - 0.72) / 0.33) * 0.22);
+      shape = Math.max(0.8, 1.0 - ((rpmNorm - 0.7) / 0.34) * 0.2);
     }
     shape += vtecBump;
   }
@@ -364,20 +366,20 @@ export function computeBasePerformance(car: CarSpec, tuning: TuningConfig): Base
   const idleRpm = isDiesel ? 750 : effectiveDisplacementCc <= 1000 ? 950 : 850;
 
   const spoolTauSec = isSupercharged
-    ? 0.05
+    ? 0.04
     : isDiesel
-      ? 0.32 + 0.1 * maxBoostBar
+      ? 0.18 + 0.08 * maxBoostBar
       : tuning.aspiration === 'twin_turbo'
-        ? 0.18 + 0.06 * maxBoostBar
-        : 0.36 + 0.16 * maxBoostBar;
+        ? 0.11 + 0.05 * maxBoostBar
+        : 0.19 + 0.14 * maxBoostBar;
 
   const spoolThresholdRpm = isSupercharged
     ? idleRpm
     : isDiesel
-      ? Math.round(effectiveRedlineRpm * 0.24)
+      ? Math.round(Math.max(1050, effectiveRedlineRpm * 0.22))
       : tuning.aspiration === 'twin_turbo'
-        ? Math.round(effectiveRedlineRpm * 0.24)
-        : Math.round(effectiveRedlineRpm * 0.3);
+        ? Math.round(Math.max(1200, effectiveRedlineRpm * 0.19))
+        : Math.round(Math.max(1300, effectiveRedlineRpm * 0.21));
 
   const boostGain =
     tuning.aspiration === 'twin_turbo'
@@ -432,8 +434,10 @@ export function computeBasePerformance(car: CarSpec, tuning: TuningConfig): Base
     if (isSupercharged) {
       boostAtRpm = maxBoostBar;
     } else if (hasTurbo) {
-      const ramp = (rpm - spoolThresholdRpm) / Math.max(800, effectiveRedlineRpm * 0.22);
-      boostAtRpm = maxBoostBar * Math.max(0, Math.min(1, ramp));
+      const preSpoolStart = idleRpm + 250;
+      const fullSpoolRpm = spoolThresholdRpm + 550;
+      const ramp = (rpm - preSpoolStart) / Math.max(400, fullSpoolRpm - preSpoolStart);
+      boostAtRpm = maxBoostBar * Math.max(0.18, Math.min(1, ramp));
     }
     const approxSpeedMs = (rpm / effectiveRedlineRpm) * 38;
     const tq = evaluateTorqueCurveNm(car, tuning, basePerf, rpm, boostAtRpm, approxSpeedMs);

@@ -163,10 +163,19 @@ function createAsphaltTrackTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.fillStyle = '#1b2028';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1600; i++) {
-      const v = 26 + Math.floor(Math.random() * 20);
+    for (let i = 0; i < 3200; i++) {
+      const v = 22 + Math.floor(Math.random() * 24);
       ctx.fillStyle = `rgb(${v},${v + 1},${v + 4})`;
       ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    // Subtle rubber racing-line wear groove along center track
+    for (const offset of [78, 178]) {
+      const g = ctx.createLinearGradient(offset - 24, 0, offset + 24, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.5, 'rgba(5,7,12,0.34)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(offset - 24, 0, 48, 256);
     }
     ctx.fillStyle = 'rgba(248,250,252,0.85)';
     ctx.fillRect(8, 0, 6, 256);

@@ -668,7 +668,7 @@ export function HighwayScreen({
       }
 
       hudTimer += dt;
-      if (hudTimer >= 0.04) {
+      if (hudTimer >= 0.016) {
         hudTimer = 0;
         const showTngTap =
           !tollResolved && laneType === 'tng_card' && distToToll > -8 && distToToll < 95;

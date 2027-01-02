@@ -6,6 +6,10 @@ export interface CarFasciaTextureSet {
   intakeTex: THREE.CanvasTexture;
   intercoolerTex: THREE.CanvasTexture;
   rearBarTex: THREE.CanvasTexture;
+  flakeNormalTex: THREE.CanvasTexture;
+  tireTex: THREE.CanvasTexture;
+  rotorTex: THREE.CanvasTexture;
+  glowSpriteTex: THREE.CanvasTexture;
   setPaintTint: (paintHex: string) => void;
   dispose: () => void;
 }
@@ -382,6 +386,143 @@ function paintRearBarCanvas(canvas: HTMLCanvasElement, car: CarSpec, sig: Design
   }
 }
 
+function paintFlakeNormalCanvas(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const img = ctx.createImageData(w, h);
+  let seed = 8821;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < img.data.length; i += 4) {
+    // Subtle random pearl/metallic micro-flake tilt normals around neutral (128,128,255)
+    const nx = 128 + Math.round((rand() - 0.5) * 42);
+    const ny = 128 + Math.round((rand() - 0.5) * 42);
+    img.data[i] = nx;
+    img.data[i + 1] = ny;
+    img.data[i + 2] = 248;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function paintTireSidewallCanvas(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.fillStyle = '#12161d';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle tread shoulder grooves & molded tire sidewall ribbing
+  ctx.fillStyle = '#090c11';
+  for (let y = 0; y < h; y += 22) {
+    ctx.fillRect(0, y, w * 0.22, 8);
+    ctx.fillRect(w * 0.78, y, w * 0.22, 8);
+    // Angled center water sipes
+    ctx.beginPath();
+    ctx.moveTo(w * 0.25, y);
+    ctx.lineTo(w * 0.46, y + 10);
+    ctx.lineTo(w * 0.46, y + 14);
+    ctx.lineTo(w * 0.25, y + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(w * 0.75, y);
+    ctx.lineTo(w * 0.54, y + 10);
+    ctx.lineTo(w * 0.54, y + 14);
+    ctx.lineTo(w * 0.75, y + 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Longitudinal water-evacuation channels
+  ctx.fillRect(w * 0.34, 0, 12, h);
+  ctx.fillRect(w * 0.66 - 12, 0, 12, h);
+  ctx.fillRect(w * 0.49, 0, 9, h);
+
+  // Subtle satin rubber grain & crisp sidewall compound micro-marks
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.24)';
+  ctx.font = '800 18px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  ctx.translate(w * 0.11, h * 0.26);
+  ctx.rotate(Math.PI / 2);
+  ctx.fillText('SPORT · LITEWORK', 0, 0);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(w * 0.89, h * 0.74);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('PILOT · MY', 0, 0);
+  ctx.restore();
+}
+
+function paintBrakeRotorCanvas(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const cx = w * 0.5;
+  const cy = w * 0.5;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, w, w);
+
+  // Radial brushed steel friction ring
+  const ringGrad = ctx.createRadialGradient(cx, cy, w * 0.16, cx, cy, w * 0.49);
+  ringGrad.addColorStop(0, '#334155');
+  ringGrad.addColorStop(0.32, '#94a3b8');
+  ringGrad.addColorStop(0.66, '#cbd5e1');
+  ringGrad.addColorStop(0.95, '#64748b');
+  ringGrad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = ringGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, w * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Concentric lathe turning striations
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+  ctx.lineWidth = 1.2;
+  for (let r = w * 0.22; r < w * 0.47; r += 4) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Cross-drilled motorsport cooling holes
+  ctx.fillStyle = '#0b1019';
+  for (let arm = 0; arm < 10; arm++) {
+    const base = (arm / 10) * Math.PI * 2;
+    for (let k = 0; k < 3; k++) {
+      const r = w * (0.28 + k * 0.068);
+      const a = base + k * 0.14;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Dark anodized inner rotor hat
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(cx, cy, w * 0.21, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function paintGlowSpriteCanvas(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const grad = ctx.createRadialGradient(w * 0.5, w * 0.5, 1, w * 0.5, w * 0.5, w * 0.48);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.24, 'rgba(255, 255, 255, 0.62)');
+  grad.addColorStop(0.58, 'rgba(255, 255, 255, 0.18)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, w);
+}
+
 function makeFallbackTexture(): THREE.DataTexture {
   const tex = new THREE.DataTexture(new Uint8Array([8, 12, 20, 255]), 1, 1);
   tex.needsUpdate = true;
@@ -394,17 +535,29 @@ export function createCarFasciaTextures(car: CarSpec, _paintHex?: string): CarFa
     const intakeTex = makeFallbackTexture() as unknown as THREE.CanvasTexture;
     const intercoolerTex = makeFallbackTexture() as unknown as THREE.CanvasTexture;
     const rearBarTex = makeFallbackTexture() as unknown as THREE.CanvasTexture;
+    const flakeNormalTex = makeFallbackTexture() as unknown as THREE.CanvasTexture;
+    const tireTex = makeFallbackTexture() as unknown as THREE.CanvasTexture;
+    const rotorTex = makeFallbackTexture() as unknown as THREE.CanvasTexture;
+    const glowSpriteTex = makeFallbackTexture() as unknown as THREE.CanvasTexture;
     return {
       grilleTex,
       intakeTex,
       intercoolerTex,
       rearBarTex,
+      flakeNormalTex,
+      tireTex,
+      rotorTex,
+      glowSpriteTex,
       setPaintTint() {},
       dispose() {
         grilleTex.dispose();
         intakeTex.dispose();
         intercoolerTex.dispose();
         rearBarTex.dispose();
+        flakeNormalTex.dispose();
+        tireTex.dispose();
+        rotorTex.dispose();
+        glowSpriteTex.dispose();
       },
     };
   }
@@ -434,6 +587,26 @@ export function createCarFasciaTextures(car: CarSpec, _paintHex?: string): CarFa
   rearBarCanvas.height = 128;
   paintRearBarCanvas(rearBarCanvas, car, sig);
 
+  const flakeCanvas = document.createElement('canvas');
+  flakeCanvas.width = 256;
+  flakeCanvas.height = 256;
+  paintFlakeNormalCanvas(flakeCanvas);
+
+  const tireCanvas = document.createElement('canvas');
+  tireCanvas.width = 512;
+  tireCanvas.height = 512;
+  paintTireSidewallCanvas(tireCanvas);
+
+  const rotorCanvas = document.createElement('canvas');
+  rotorCanvas.width = 256;
+  rotorCanvas.height = 256;
+  paintBrakeRotorCanvas(rotorCanvas);
+
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 128;
+  glowCanvas.height = 128;
+  paintGlowSpriteCanvas(glowCanvas);
+
   const grilleTex = new THREE.CanvasTexture(grilleCanvas);
   grilleTex.colorSpace = THREE.SRGBColorSpace;
   grilleTex.anisotropy = 4;
@@ -450,11 +623,33 @@ export function createCarFasciaTextures(car: CarSpec, _paintHex?: string): CarFa
   rearBarTex.colorSpace = THREE.SRGBColorSpace;
   rearBarTex.anisotropy = 4;
 
+  const flakeNormalTex = new THREE.CanvasTexture(flakeCanvas);
+  flakeNormalTex.wrapS = THREE.RepeatWrapping;
+  flakeNormalTex.wrapT = THREE.RepeatWrapping;
+  flakeNormalTex.repeat.set(6, 6);
+
+  const tireTex = new THREE.CanvasTexture(tireCanvas);
+  tireTex.wrapS = THREE.RepeatWrapping;
+  tireTex.wrapT = THREE.RepeatWrapping;
+  tireTex.colorSpace = THREE.SRGBColorSpace;
+  tireTex.anisotropy = 4;
+
+  const rotorTex = new THREE.CanvasTexture(rotorCanvas);
+  rotorTex.colorSpace = THREE.SRGBColorSpace;
+  rotorTex.anisotropy = 4;
+
+  const glowSpriteTex = new THREE.CanvasTexture(glowCanvas);
+  glowSpriteTex.colorSpace = THREE.SRGBColorSpace;
+
   return {
     grilleTex,
     intakeTex,
     intercoolerTex,
     rearBarTex,
+    flakeNormalTex,
+    tireTex,
+    rotorTex,
+    glowSpriteTex,
     setPaintTint() {
       // Body paint is 100% real 3D MeshPhysicalMaterial clearcoat (zero 2D paint stickers)
     },
@@ -463,6 +658,10 @@ export function createCarFasciaTextures(car: CarSpec, _paintHex?: string): CarFa
       intakeTex.dispose();
       intercoolerTex.dispose();
       rearBarTex.dispose();
+      flakeNormalTex.dispose();
+      tireTex.dispose();
+      rotorTex.dispose();
+      glowSpriteTex.dispose();
     },
   };
 }

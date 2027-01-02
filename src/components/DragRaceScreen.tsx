@@ -555,9 +555,9 @@ export function DragRaceScreen({
         audio.silence();
       }
 
-      // Throttled HUD updates (~28 Hz)
+      // Smooth 60 Hz HUD updates for instantaneous RPM needle tracking
       hudEmitTimer += dt;
-      if (hudEmitTimer >= 0.036) {
+      if (hudEmitTimer >= 0.016) {
         hudEmitTimer = 0;
         const speedMs = playerState.speedMs;
         const powerKwNow = isEv

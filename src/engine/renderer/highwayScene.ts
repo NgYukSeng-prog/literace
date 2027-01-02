@@ -99,21 +99,36 @@ function createRoadTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#1b2028';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Asphalt grain
-    for (let i = 0; i < 2400; i++) {
-      const v = 24 + Math.floor(Math.random() * 20);
+    // Fine highway asphalt micro-grain
+    for (let i = 0; i < 4800; i++) {
+      const v = 22 + Math.floor(Math.random() * 24);
       ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 3);
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
     }
 
     // Emergency shoulder yellow edge lines (road covers 18m: lanes occupy central 14.4m)
     const leftEdge = Math.round((1.8 / 18) * 512);
     const rightEdge = 512 - leftEdge;
+
+    // Subtle darkened tire wear tracks inside each of the 4 highway lanes
+    const laneSpan = (rightEdge - leftEdge) / 4;
+    for (let l = 0; l < 4; l++) {
+      const cx = leftEdge + (l + 0.5) * laneSpan;
+      for (const offset of [-laneSpan * 0.22, laneSpan * 0.22]) {
+        const g = ctx.createLinearGradient(cx + offset - 14, 0, cx + offset + 14, 0);
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(0.5, 'rgba(6,8,12,0.34)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(cx + offset - 14, 0, 28, 512);
+      }
+    }
+
     ctx.fillStyle = '#facc15';
     ctx.fillRect(leftEdge - 3, 0, 6, 512);
     ctx.fillRect(rightEdge - 3, 0, 6, 512);
 
-    // 3 dashed white lane dividers
+    // 3 crisp reflective dashed white lane dividers
     ctx.fillStyle = '#f8fafc';
     for (let l = 1; l <= 3; l++) {
       const x = leftEdge + (l / 4) * (rightEdge - leftEdge) - 2;
@@ -284,31 +299,81 @@ function buildTrafficMesh(kind: TrafficKind): {
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.84, 0.62, 0.08), glassMat);
     windshield.position.set(0, 1.65, 3.55);
     group.add(windshield);
-  } else {
+  } else if (kind === 'bus') {
     const main = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH * 0.56, bodyLen), bodyMat);
     main.position.set(0, wheelR * 0.95 + bodyH * 0.28, 0);
     group.add(main);
     const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(bodyW * 0.88, bodyH * 0.44, bodyLen * (kind === 'bus' ? 0.94 : 0.56)),
+      new THREE.BoxGeometry(bodyW * 0.88, bodyH * 0.44, bodyLen * 0.94),
       glassMat
     );
-    cabin.position.set(0, wheelR * 0.95 + bodyH * 0.74, kind === 'bus' ? 0 : -0.18);
+    cabin.position.set(0, wheelR * 0.95 + bodyH * 0.74, 0);
     group.add(cabin);
     const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(bodyW * 0.84, 0.08, bodyLen * (kind === 'bus' ? 0.92 : 0.5)),
+      new THREE.BoxGeometry(bodyW * 0.84, 0.08, bodyLen * 0.92),
       bodyMat
     );
-    roof.position.set(0, wheelR * 0.95 + bodyH * 0.96, kind === 'bus' ? 0 : -0.2);
+    roof.position.set(0, wheelR * 0.95 + bodyH * 0.96, 0);
     group.add(roof);
-    if (kind === 'bus') {
-      // Express bus Malaysian livery accent stripe
-      const busStripe = new THREE.Mesh(
-        new THREE.BoxGeometry(bodyW + 0.03, 0.3, bodyLen * 0.98),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-      );
-      busStripe.position.set(0, wheelR * 0.95 + bodyH * 0.32, 0);
-      group.add(busStripe);
+    // Express bus Malaysian livery accent stripe
+    const busStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(bodyW + 0.03, 0.3, bodyLen * 0.98),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    busStripe.position.set(0, wheelR * 0.95 + bodyH * 0.32, 0);
+    group.add(busStripe);
+  } else {
+    // Sleeker extruded sloped-profile AI traffic silhouette (sedan / Myvi / Hilux)
+    const lowerY = wheelR * 0.85;
+    const shape = new THREE.Shape();
+    const hl = bodyLen * 0.5;
+    shape.moveTo(-hl, lowerY);
+    shape.lineTo(hl, lowerY);
+    shape.lineTo(hl, lowerY + bodyH * 0.38);
+    shape.lineTo(hl * 0.86, lowerY + bodyH * 0.48);
+    shape.lineTo(hl * 0.42, lowerY + bodyH * 0.53);
+    if (kind === 'myvi') {
+      shape.lineTo(hl * 0.06, lowerY + bodyH * 0.96);
+      shape.lineTo(-hl * 0.76, lowerY + bodyH * 0.94);
+      shape.lineTo(-hl * 0.96, lowerY + bodyH * 0.54);
+    } else if (kind === 'hilux') {
+      shape.lineTo(hl * 0.14, lowerY + bodyH * 0.96);
+      shape.lineTo(-hl * 0.24, lowerY + bodyH * 0.96);
+      shape.lineTo(-hl * 0.28, lowerY + bodyH * 0.54);
+      shape.lineTo(-hl, lowerY + bodyH * 0.52);
+    } else {
+      shape.lineTo(hl * 0.02, lowerY + bodyH * 0.95);
+      shape.lineTo(-hl * 0.52, lowerY + bodyH * 0.92);
+      shape.lineTo(-hl * 0.8, lowerY + bodyH * 0.56);
+      shape.lineTo(-hl, lowerY + bodyH * 0.5);
     }
+    shape.lineTo(-hl, lowerY);
+    shape.closePath();
+
+    const bodyGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: bodyW - 0.12,
+      bevelEnabled: true,
+      bevelSize: 0.04,
+      bevelThickness: 0.06,
+      bevelSegments: 2,
+    });
+    bodyGeo.translate(0, 0, -(bodyW - 0.12) * 0.5);
+    bodyGeo.rotateY(-Math.PI / 2);
+    group.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+    // Recessed tinted cabin glazing shell
+    const glassGeo = new THREE.BoxGeometry(
+      bodyW * 0.88,
+      bodyH * 0.34,
+      kind === 'myvi' ? bodyLen * 0.58 : kind === 'hilux' ? bodyLen * 0.34 : bodyLen * 0.48
+    );
+    const cabin = new THREE.Mesh(glassGeo, glassMat);
+    cabin.position.set(
+      0,
+      lowerY + bodyH * 0.72,
+      kind === 'myvi' ? -bodyLen * 0.14 : kind === 'hilux' ? bodyLen * 0.02 : -bodyLen * 0.06
+    );
+    group.add(cabin);
   }
 
   // Headlights (+Z), Taillights (-Z), Amber Hazard Indicators & Rear Plate

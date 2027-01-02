@@ -115,31 +115,90 @@ function paintSkyCanvas(canvas: HTMLCanvasElement, tod: TimeOfDay): void {
     ctx.fillRect(0, 0, w, h);
   }
 
-  // Layered tropical cumulus clouds
-  const cloudColor =
-    tod === 'night'
-      ? 'rgba(100, 116, 168, 0.24)'
-      : tod === 'sunset'
-        ? 'rgba(253, 186, 116, 0.36)'
-        : 'rgba(255, 255, 255, 0.72)';
-  ctx.fillStyle = cloudColor;
+  // Layered soft volumetric tropical cumulus clouds (bright sunlit tops + cool shadowed bases)
   let cSeed = 1337;
   const crand = () => {
     cSeed = (cSeed * 48271) % 2147483647;
     return (cSeed - 1) / 2147483646;
   };
-  for (let i = 0; i < 24; i++) {
+  const topRGB =
+    tod === 'night' ? '148,163,210' : tod === 'sunset' ? '254,215,170' : '255,255,255';
+  const baseRGB =
+    tod === 'night' ? '30,41,82' : tod === 'sunset' ? '136,52,96' : '148,184,218';
+  const alphaMax = tod === 'night' ? 0.24 : tod === 'sunset' ? 0.56 : 0.78;
+
+  for (let i = 0; i < 30; i++) {
     const cx = crand() * w;
-    const cy = h * (0.28 + crand() * 0.21);
-    const rw = 44 + crand() * 75;
-    const rh = 10 + crand() * 16;
+    const cy = h * (0.24 + crand() * 0.22);
+    const rw = (58 + crand() * 110) * (w / 1536);
+    const rh = (16 + crand() * 26) * (h / 768);
+    const puffs = 4 + Math.floor(crand() * 4);
+    for (let p = 0; p < puffs; p++) {
+      const px = cx + (p - puffs * 0.5) * rw * 0.26 + (crand() - 0.5) * rw * 0.14;
+      const py = cy - Math.abs(Math.sin((p / puffs) * Math.PI)) * rh * 0.55;
+      const pr = rw * (0.26 + crand() * 0.18);
+      // Soft lower shadow lobe
+      const sGrad = ctx.createRadialGradient(px, py + rh * 0.24, pr * 0.08, px, py + rh * 0.24, pr);
+      sGrad.addColorStop(0, `rgba(${baseRGB}, ${(alphaMax * 0.52).toFixed(2)})`);
+      sGrad.addColorStop(1, `rgba(${baseRGB}, 0)`);
+      ctx.fillStyle = sGrad;
+      ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2.2);
+      // Lit cumulus puff top
+      const tGrad = ctx.createRadialGradient(px, py - rh * 0.12, pr * 0.05, px, py, pr * 0.92);
+      tGrad.addColorStop(0, `rgba(${topRGB}, ${alphaMax.toFixed(2)})`);
+      tGrad.addColorStop(0.55, `rgba(${topRGB}, ${(alphaMax * 0.36).toFixed(2)})`);
+      tGrad.addColorStop(1, `rgba(${topRGB}, 0)`);
+      ctx.fillStyle = tGrad;
+      ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+    }
+  }
+
+  // Painted multi-layer atmospheric Banjaran Titiwangsa distant mountain ridges (replaces cartoon cones)
+  const ridgeLayers =
+    tod === 'day'
+      ? [
+          { yOff: -0.055, amp: 0.048, col: 'rgba(100, 152, 186, 0.55)', f1: 3, f2: 7, ph: 0.5 },
+          { yOff: -0.032, amp: 0.038, col: 'rgba(54, 114, 128, 0.72)', f1: 4, f2: 11, ph: 1.9 },
+          { yOff: -0.012, amp: 0.025, col: 'rgba(30, 82, 74, 0.85)', f1: 5, f2: 15, ph: 3.1 },
+        ]
+      : tod === 'sunset'
+        ? [
+            { yOff: -0.055, amp: 0.048, col: 'rgba(124, 45, 92, 0.58)', f1: 3, f2: 7, ph: 0.5 },
+            { yOff: -0.032, amp: 0.036, col: 'rgba(72, 26, 68, 0.76)', f1: 4, f2: 11, ph: 1.9 },
+            { yOff: -0.012, amp: 0.024, col: 'rgba(39, 18, 46, 0.88)', f1: 5, f2: 15, ph: 3.1 },
+          ]
+        : [
+            { yOff: -0.055, amp: 0.046, col: 'rgba(36, 56, 98, 0.58)', f1: 3, f2: 7, ph: 0.5 },
+            { yOff: -0.032, amp: 0.036, col: 'rgba(20, 36, 68, 0.78)', f1: 4, f2: 11, ph: 1.9 },
+            { yOff: -0.012, amp: 0.024, col: 'rgba(11, 22, 42, 0.9)', f1: 5, f2: 15, ph: 3.1 },
+          ];
+
+  for (const r of ridgeLayers) {
+    ctx.fillStyle = r.col;
     ctx.beginPath();
-    ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(cx + rw * 0.35, cy - rh * 0.35, rw * 0.55, rh * 0.9, 0, 0, Math.PI * 2);
+    ctx.moveTo(0, h);
+    for (let x = 0; x <= w; x += 8) {
+      const t = (x / w) * Math.PI * 2;
+      const n =
+        Math.sin(t * r.f1 + r.ph) * 0.5 +
+        Math.sin(t * r.f2 + r.ph * 2.1) * 0.3 +
+        Math.sin(t * (r.f2 * 2 + 1) - r.ph) * 0.2;
+      const y = horizonY + r.yOff * h - Math.max(-0.2, n + 0.35) * r.amp * h;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(w, h);
+    ctx.closePath();
     ctx.fill();
   }
+
+  // Soft horizon aerial perspective haze band
+  const hazeGrad = ctx.createLinearGradient(0, horizonY - h * 0.05, 0, horizonY + h * 0.05);
+  const hazeRGB = tod === 'day' ? '224,242,254' : tod === 'sunset' ? '253,186,116' : '30,58,108';
+  hazeGrad.addColorStop(0, `rgba(${hazeRGB}, 0)`);
+  hazeGrad.addColorStop(0.55, `rgba(${hazeRGB}, ${tod === 'night' ? 0.26 : 0.42})`);
+  hazeGrad.addColorStop(1, `rgba(${hazeRGB}, 0)`);
+  ctx.fillStyle = hazeGrad;
+  ctx.fillRect(0, horizonY - h * 0.05, w, h * 0.1);
 }
 
 /**
@@ -149,14 +208,14 @@ export function createMalaysiaSkyDome(
   timeOfDay: TimeOfDay,
   radius = 440
 ): SkyDomeHandle {
-  const geo = new THREE.SphereGeometry(radius, 32, 20);
+  const geo = new THREE.SphereGeometry(radius, 40, 24);
   let tex: THREE.Texture;
   let canvas: HTMLCanvasElement | null = null;
 
   if (typeof document !== 'undefined') {
     canvas = document.createElement('canvas');
-    canvas.width = 1536;
-    canvas.height = 768;
+    canvas.width = 2048;
+    canvas.height = 1024;
     paintSkyCanvas(canvas, timeOfDay);
     const cTex = new THREE.CanvasTexture(canvas);
     cTex.colorSpace = THREE.SRGBColorSpace;
@@ -191,36 +250,101 @@ export function createMalaysiaSkyDome(
   };
 }
 
-function createWindowStripTexture(accentHex: string): THREE.Texture {
-  if (typeof document === 'undefined') {
-    return makeFallbackDataTex(180, 220, 245);
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
+function paintGlassFacadeCanvas(canvas: HTMLCanvasElement, tod: TimeOfDay, stainless = false): void {
   const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 128, 256);
-    for (let y = 10; y < 248; y += 14) {
-      for (let x = 8; x < 120; x += 16) {
-        const lit = ((x * 13 + y * 7) % 11) > 2;
-        ctx.fillStyle = lit
-          ? ((x + y) % 5 === 0 ? '#fde68a' : accentHex)
-          : 'rgba(51, 65, 85, 0.35)';
-        ctx.fillRect(x, y, 10, 7);
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  const baseGrad = ctx.createLinearGradient(0, 0, w, h);
+  if (stainless) {
+    if (tod === 'day') {
+      baseGrad.addColorStop(0, '#cbd5e1');
+      baseGrad.addColorStop(0.42, '#f8fafc');
+      baseGrad.addColorStop(0.68, '#94a3b8');
+      baseGrad.addColorStop(1, '#e2e8f0');
+    } else if (tod === 'sunset') {
+      baseGrad.addColorStop(0, '#fed7aa');
+      baseGrad.addColorStop(0.5, '#cbd5e1');
+      baseGrad.addColorStop(1, '#475569');
+    } else {
+      baseGrad.addColorStop(0, '#334155');
+      baseGrad.addColorStop(0.5, '#94a3b8');
+      baseGrad.addColorStop(1, '#1e293b');
+    }
+  } else if (tod === 'day') {
+    baseGrad.addColorStop(0, '#3b5c7e');
+    baseGrad.addColorStop(0.45, '#6a96bd');
+    baseGrad.addColorStop(0.7, '#4a6b8a');
+    baseGrad.addColorStop(1, '#2b4259');
+  } else if (tod === 'sunset') {
+    baseGrad.addColorStop(0, '#4c234a');
+    baseGrad.addColorStop(0.45, '#9d4b64');
+    baseGrad.addColorStop(0.85, '#c2714f');
+    baseGrad.addColorStop(1, '#311b36');
+  } else {
+    baseGrad.addColorStop(0, '#0f172a');
+    baseGrad.addColorStop(0.45, '#1e3050');
+    baseGrad.addColorStop(1, '#0b1324');
+  }
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle vertical curtain-wall mullions
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  for (let x = 0; x < w; x += 12) {
+    ctx.fillRect(x, 0, 2, h);
+  }
+
+  // Horizontal architectural floor spandrels & realistic muted interior office windows
+  for (let y = 8; y < h - 4; y += 12) {
+    ctx.fillStyle = tod === 'day' ? 'rgba(15, 23, 42, 0.22)' : 'rgba(2, 6, 23, 0.42)';
+    ctx.fillRect(0, y, w, 4);
+    for (let x = 4; x < w - 8; x += 12) {
+      const hash = (x * 37 + y * 17) % 23;
+      if (tod === 'night' && hash > 13) {
+        ctx.fillStyle = hash > 19 ? 'rgba(254, 240, 138, 0.58)' : 'rgba(186, 230, 253, 0.42)';
+        ctx.fillRect(x, y + 4, 8, 5);
+      } else if (tod === 'sunset' && hash > 16) {
+        ctx.fillStyle = 'rgba(254, 215, 170, 0.36)';
+        ctx.fillRect(x, y + 4, 8, 5);
+      } else if (tod === 'day' && hash > 14) {
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.28)';
+        ctx.fillRect(x, y + 4, 8, 5);
       }
     }
   }
+
+  // Diagonal sky reflection band across tower glass
+  const sheen = ctx.createLinearGradient(0, 0, w, h * 0.4);
+  sheen.addColorStop(0.25, 'rgba(255, 255, 255, 0)');
+  sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.14)');
+  sheen.addColorStop(0.65, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function createGlassFacadeTexture(tod: TimeOfDay, stainless = false): {
+  tex: THREE.Texture;
+  canvas: HTMLCanvasElement | null;
+} {
+  if (typeof document === 'undefined') {
+    return { tex: makeFallbackDataTex(130, 160, 195), canvas: null };
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  paintGlassFacadeCanvas(canvas, tod, stainless);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  return { tex, canvas };
 }
 
 /**
- * Iconic Kuala Lumpur Horizon Skyline + Banjaran Titiwangsa misty hills:
+ * Iconic Kuala Lumpur Horizon Skyline with realistic glass curtain-wall facades
+ * and soft atmospheric depth haze (no cartoon pure-black boxes or cone hills):
  * - Petronas Twin Towers (KLCC) + glowing Skybridge + twin spires
  * - Merdeka 118 faceted supertall + tall spire
  * - Menara KL (KL Tower) pod & illuminated spire
@@ -231,34 +355,47 @@ export function createMalaysiaSkylineGroup(
   scale = 1
 ): MalaysiaSkylineHandle {
   const group = new THREE.Group();
-  const textures: THREE.Texture[] = [];
-  const winTex = createWindowStripTexture(timeOfDay === 'day' ? '#bae6fd' : '#e0f2fe');
-  textures.push(winTex);
+  const glassFacade = createGlassFacadeTexture(timeOfDay, false);
+  const steelFacade = createGlassFacadeTexture(timeOfDay, true);
+  const textures: THREE.Texture[] = [glassFacade.tex, steelFacade.tex];
 
-  const towerColor = timeOfDay === 'day' ? 0xcbd5e1 : timeOfDay === 'sunset' ? 0x6b2152 : 0x334155;
-  const hillColor = timeOfDay === 'day' ? 0x166534 : timeOfDay === 'sunset' ? 0x3f1d38 : 0x111f38;
-  const towerGlowColor = timeOfDay === 'day' ? 0xe0f2fe : timeOfDay === 'sunset' ? 0xfed7aa : 0xbae6fd;
+  const getColors = (tod: TimeOfDay) => ({
+    towerTint: tod === 'day' ? 0xdbeafe : tod === 'sunset' ? 0xf5d0d6 : 0xcbd5e1,
+    petronasTint: tod === 'day' ? 0xffffff : tod === 'sunset' ? 0xffedd5 : 0xe0f2fe,
+    spire: tod === 'day' ? 0xe2e8f0 : tod === 'sunset' ? 0xfde68a : 0xbae6fd,
+    accent: tod === 'day' ? 0x7dd3fc : tod === 'sunset' ? 0xfdba74 : 0x67e8f9,
+    foothill: tod === 'day' ? 0x3b6e75 : tod === 'sunset' ? 0x4b2442 : 0x15253e,
+    opacity: tod === 'day' ? 0.9 : 0.94,
+  });
+
+  const c = getColors(timeOfDay);
 
   const towerMat = new THREE.MeshBasicMaterial({
-    color: towerColor,
-    map: winTex,
+    color: c.towerTint,
+    map: glassFacade.tex,
+    transparent: true,
+    opacity: c.opacity,
     fog: false,
   });
   const petronasMat = new THREE.MeshBasicMaterial({
-    color: timeOfDay === 'day' ? 0xf1f5f9 : 0xe0f2fe,
-    map: winTex,
+    color: c.petronasTint,
+    map: steelFacade.tex,
+    transparent: true,
+    opacity: 0.95,
     fog: false,
   });
   const spireMat = new THREE.MeshBasicMaterial({
-    color: towerGlowColor,
+    color: c.spire,
     fog: false,
   });
   const accentMat = new THREE.MeshBasicMaterial({
-    color: timeOfDay === 'day' ? 0x38bdf8 : 0x67e8f9,
+    color: c.accent,
     fog: false,
   });
   const hillMat = new THREE.MeshBasicMaterial({
-    color: hillColor,
+    color: c.foothill,
+    transparent: true,
+    opacity: 0.42,
     fog: false,
   });
   const goldMat = new THREE.MeshBasicMaterial({
@@ -266,17 +403,17 @@ export function createMalaysiaSkylineGroup(
     fog: false,
   });
 
-  // Layered Banjaran Titiwangsa misty ridge mountains
-  const hillSpecs: Array<[number, number, number, number]> = [
-    [-165, -24, 92, 42],
-    [-90, -34, 80, 36],
-    [85, -36, 86, 40],
-    [168, -22, 98, 46],
-    [0, -48, 120, 30],
+  // Soft low-contrast atmospheric foothills behind skyline (main ridges live in sky dome!)
+  const foothillSpecs: Array<[number, number, number, number]> = [
+    [-165, -36, 130, 28],
+    [-40, -48, 150, 24],
+    [115, -42, 145, 26],
   ];
-  for (const [hx, hz, hr, hh] of hillSpecs) {
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(hr, hh, 9), hillMat);
-    hill.position.set(hx, hh * 0.42, hz);
+  for (const [hx, hz, hr, hh] of foothillSpecs) {
+    const hillGeo = new THREE.SphereGeometry(hr, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    hillGeo.scale(1.15, hh / hr, 0.45);
+    const hill = new THREE.Mesh(hillGeo, hillMat);
+    hill.position.set(hx, -4, hz);
     group.add(hill);
   }
 
@@ -381,11 +518,21 @@ export function createMalaysiaSkylineGroup(
   return {
     group,
     setTimeOfDay(tod: TimeOfDay) {
-      towerMat.color.setHex(tod === 'day' ? 0xcbd5e1 : tod === 'sunset' ? 0x6b2152 : 0x334155);
-      petronasMat.color.setHex(tod === 'day' ? 0xf1f5f9 : 0xe0f2fe);
-      spireMat.color.setHex(tod === 'day' ? 0xe0f2fe : tod === 'sunset' ? 0xfed7aa : 0xbae6fd);
-      accentMat.color.setHex(tod === 'day' ? 0x38bdf8 : 0x67e8f9);
-      hillMat.color.setHex(tod === 'day' ? 0x166534 : tod === 'sunset' ? 0x3f1d38 : 0x111f38);
+      if (glassFacade.canvas) {
+        paintGlassFacadeCanvas(glassFacade.canvas, tod, false);
+        glassFacade.tex.needsUpdate = true;
+      }
+      if (steelFacade.canvas) {
+        paintGlassFacadeCanvas(steelFacade.canvas, tod, true);
+        steelFacade.tex.needsUpdate = true;
+      }
+      const nc = getColors(tod);
+      towerMat.color.setHex(nc.towerTint);
+      towerMat.opacity = nc.opacity;
+      petronasMat.color.setHex(nc.petronasTint);
+      spireMat.color.setHex(nc.spire);
+      accentMat.color.setHex(nc.accent);
+      hillMat.color.setHex(nc.foothill);
     },
     dispose() {
       for (const tex of textures) tex.dispose();

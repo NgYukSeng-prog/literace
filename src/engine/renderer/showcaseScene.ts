@@ -78,6 +78,44 @@ const BACKDROPS: Record<TimeOfDay, BackdropPreset> = {
   },
 };
 
+function createShowroomFloorTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#141923';
+    ctx.fillRect(0, 0, 512, 512);
+    // Subtle troweled satin concrete / fine asphalt grain
+    let seed = 9187;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 4200; i++) {
+      const x = rand() * 512;
+      const y = rand() * 512;
+      const v = 18 + Math.floor(rand() * 18);
+      ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    // Faint architectural expansion seams
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, 256, 256);
+    ctx.strokeRect(256, 256, 256, 256);
+    ctx.strokeRect(256, 0, 256, 256);
+    ctx.strokeRect(0, 256, 256, 256);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(9, 9);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function createFiaRingTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -201,10 +239,12 @@ export class ShowcaseScene {
     this.keyLight = new THREE.DirectionalLight(preset.keyColor, preset.keyInt);
     this.keyLight.position.set(6, 9, 7);
     this.keyLight.castShadow = options.graphics !== 'low';
-    this.keyLight.shadow.mapSize.width = options.graphics === 'high' ? 1024 : 512;
-    this.keyLight.shadow.mapSize.height = options.graphics === 'high' ? 1024 : 512;
+    this.keyLight.shadow.mapSize.width = options.graphics === 'high' ? 2048 : 1024;
+    this.keyLight.shadow.mapSize.height = options.graphics === 'high' ? 2048 : 1024;
+    this.keyLight.shadow.radius = 3.2;
+    this.keyLight.shadow.bias = -0.0004;
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 25;
+    this.keyLight.shadow.camera.far = 26;
     const d = 5.5;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
@@ -212,103 +252,107 @@ export class ShowcaseScene {
     this.keyLight.shadow.camera.bottom = -d;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(preset.rimColor, preset.rimInt * 1.18);
+    this.rimLight = new THREE.DirectionalLight(preset.rimColor, preset.rimInt * 1.15);
     this.rimLight.position.set(-6.5, 4.2, -6.5);
     this.scene.add(this.rimLight);
 
     // Warm rear/side studio bounce light + crisp front fascia fill light
-    this.bounceLight = new THREE.DirectionalLight(0xfde68a, 0.95);
+    this.bounceLight = new THREE.DirectionalLight(0xfde68a, 0.9);
     this.bounceLight.position.set(5.8, 2.4, -6.2);
     this.scene.add(this.bounceLight);
 
-    this.frontFillLight = new THREE.DirectionalLight(0xe0f2fe, 0.78);
+    this.frontFillLight = new THREE.DirectionalLight(0xe0f2fe, 0.85);
     this.frontFillLight.position.set(-1.5, 1.8, 7.8);
     this.scene.add(this.frontFillLight);
 
-    // Ground plane
+    // Ground plane — photorealistic satin-concrete Malaysian showroom floor
+    const floorTex = createShowroomFloorTexture();
     this.floorMat = new THREE.MeshStandardMaterial({
       color: preset.floorColor,
-      roughness: 0.42,
-      metalness: 0.35,
+      map: floorTex,
+      roughness: 0.36,
+      metalness: 0.22,
     });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(28, 48), this.floorMat);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(32, 64), this.floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.14;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // Subtle radial grid
-    const grid = new THREE.GridHelper(32, 32, preset.gridColor, preset.gridColor);
-    grid.position.y = -0.132;
-    if (Array.isArray(grid.material)) {
-      grid.material.forEach((m) => {
-        m.transparent = true;
-        m.opacity = 0.25;
-      });
-    } else {
-      grid.material.transparent = true;
-      grid.material.opacity = 0.25;
-    }
-    this.scene.add(grid);
-
-    // Motorsport turntable plinth
+    // Motorsport turntable plinth — darker matte slate with brushed gunmetal chamfer ring
     this.turretGroup = new THREE.Group();
     this.scene.add(this.turretGroup);
 
     const plinthMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.3,
-      metalness: 0.72,
+      color: 0x111620,
+      map: floorTex,
+      roughness: 0.56,
+      metalness: 0.16,
     });
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.35, 3.55, 0.14, 48), plinthMat);
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.35, 3.58, 0.14, 64), plinthMat);
     plinth.position.y = -0.07;
     plinth.receiveShadow = true;
     this.turretGroup.add(plinth);
 
-    // Glowing powertrain-colored ring
+    const bezelMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.26,
+      metalness: 0.88,
+    });
+    const outerChamfer = new THREE.Mesh(new THREE.TorusGeometry(3.36, 0.032, 12, 72), bezelMat);
+    outerChamfer.rotation.x = Math.PI / 2;
+    outerChamfer.position.y = 0.002;
+    this.turretGroup.add(outerChamfer);
+
+    // Refined slim powertrain accent ring (luxury showroom tone, zero harsh neon wash)
     this.ringMat = new THREE.MeshStandardMaterial({
       color: POWERTRAIN_THEMES[options.car.powertrain].ringColor,
       emissive: POWERTRAIN_THEMES[options.car.powertrain].ringColor,
-      emissiveIntensity: 2.2,
+      emissiveIntensity: 0.95,
       roughness: 0.2,
-      metalness: 0.2,
+      metalness: 0.3,
     });
-    const neonRing = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.045, 12, 72), this.ringMat);
-    neonRing.rotation.x = Math.PI / 2;
-    neonRing.position.y = 0.005;
-    this.turretGroup.add(neonRing);
+    const accentRing = new THREE.Mesh(new THREE.TorusGeometry(3.29, 0.02, 12, 72), this.ringMat);
+    accentRing.rotation.x = Math.PI / 2;
+    accentRing.position.y = 0.004;
+    this.turretGroup.add(accentRing);
 
     // FIA red-white outer curb trim
     const curbTex = createFiaRingTexture();
     const curbMat = new THREE.MeshStandardMaterial({
       map: curbTex,
-      roughness: 0.65,
-      metalness: 0.1,
+      roughness: 0.72,
+      metalness: 0.06,
     });
-    const curbRing = new THREE.Mesh(new THREE.RingGeometry(3.38, 3.72, 64), curbMat);
+    const curbRing = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.7, 64), curbMat);
     curbRing.rotation.x = -Math.PI / 2;
-    curbRing.position.y = -0.13;
+    curbRing.position.y = -0.132;
     this.turretGroup.add(curbRing);
 
-    // Overhead studio arch accent poles for motorsport showroom depth
+    // Overhead automotive studio softbox light panels (frames car like a launch photograph)
     const archMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
-      roughness: 0.5,
-      metalness: 0.6,
+      roughness: 0.45,
+      metalness: 0.72,
     });
+    const softboxMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    for (const side of [-1, 1]) {
+      const panelFrame = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 5.2), archMat);
+      panelFrame.position.set(side * 2.15, 4.35, 0);
+      panelFrame.rotation.z = side * -0.18;
+      this.scene.add(panelFrame);
+
+      const panelFace = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 5.0), softboxMat);
+      panelFace.position.set(side * 2.14, 4.29, 0);
+      panelFace.rotation.x = Math.PI / 2;
+      panelFace.rotation.y = side * -0.18;
+      this.scene.add(panelFace);
+    }
     for (let i = 0; i < 4; i++) {
       const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 6.2, 0.18), archMat);
-      pole.position.set(Math.cos(angle) * 7.8, 2.9, Math.sin(angle) * 7.8);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 5.0, 12), archMat);
+      pole.position.set(Math.cos(angle) * 7.8, 2.36, Math.sin(angle) * 7.8);
       this.scene.add(pole);
-
-      const lamp = new THREE.Mesh(
-        new THREE.BoxGeometry(0.65, 0.08, 0.2),
-        new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
-      );
-      lamp.position.set(Math.cos(angle) * 7.1, 5.8, Math.sin(angle) * 7.1);
-      lamp.lookAt(0, 0, 0);
-      this.scene.add(lamp);
     }
 
     // Load initial car

@@ -178,7 +178,11 @@ export function stepVehiclePhysics(
     const preGearRatio = perf.gearRatios[Math.max(0, Math.min(maxGear - 1, next.gear - 1))];
     const preCoupledRpm = (next.speedMs / (2 * Math.PI * wheelR)) * 60 * preGearRatio * perf.finalDrive;
 
-    if (next.rpm >= redline * 0.94 && next.gear < maxGear && throttle > 0.25) {
+    if (
+      ((throttle >= 0.55 && next.rpm >= redline * 0.94) ||
+        (throttle > 0.05 && throttle < 0.55 && next.rpm >= redline * 0.48 && next.speedMs > 5.0)) &&
+      next.gear < maxGear
+    ) {
       next.gear += 1;
       next.shiftCooldownSec = getShiftDelaySec(car, tuning);
       if (next.boostBar > 0.4) {
@@ -204,12 +208,12 @@ export function stepVehiclePhysics(
       if (next.boostBar > 0.35) {
         next.bovTrigger = Math.max(next.bovTrigger, Math.min(1, next.boostBar / 1.6));
       }
-    } else if (throttle > 0.65 && preCoupledRpm < redline * 0.55 && next.gear > 1) {
-      // Re-throttle kickdown so pressing W again surges RPM sharply upward
+    } else if (throttle > 0.65 && preCoupledRpm < redline * 0.48 && next.gear > 1) {
+      // Re-throttle kickdown so pressing W again surges RPM sharply upward without shift-hunting on wide ratios
       const lowerRatio = perf.gearRatios[Math.max(0, next.gear - 2)];
       const lowerCoupledRpm =
         (next.speedMs / (2 * Math.PI * wheelR)) * 60 * lowerRatio * perf.finalDrive;
-      if (lowerCoupledRpm < redline * 0.86) {
+      if (lowerCoupledRpm < redline * 0.84) {
         next.gear -= 1;
         next.shiftCooldownSec = 0.12;
       }
@@ -229,15 +233,15 @@ export function stepVehiclePhysics(
   if (isEv && !car.hasSimulatedEShift) {
     targetRpm = Math.min(redline, Math.max(0, throttle > 0.05 ? coupledRpm : coupledRpm * 0.72));
   } else if (throttle > 0.05) {
-    // Smooth clutch / DCT / torque-converter slip floor prevents RPM cliff after launch
-    const slipBlend = Math.max(0, 1 - next.speedMs / 10);
+    // Torque-converter / wet-DCT slip floor keeps RPM in the 1,800-2,600 RPM meat of the torque band
+    const slipBlend = Math.max(0, 1 - next.speedMs / 14);
     const launchFloor =
-      perf.idleRpm + throttle * slipBlend * (redline * 0.48 - perf.idleRpm);
+      perf.idleRpm + throttle * slipBlend * (Math.max(2300, redline * 0.44) - perf.idleRpm);
     const loadLead =
       throttle *
-        (car.transmission === 'CVT' ? 900 : 380) *
-        (1 - Math.min(0.7, next.speedMs / 45)) +
-      next.wheelspinRatio * 1100;
+        (car.transmission === 'CVT' ? 1150 : 680) *
+        (1 - Math.min(0.65, next.speedMs / 50)) +
+      next.wheelspinRatio * 1250;
     targetRpm = Math.min(
       redline * 1.02,
       Math.max(perf.idleRpm, launchFloor, coupledRpm + loadLead)
@@ -252,34 +256,35 @@ export function stepVehiclePhysics(
     );
   }
 
-  // Smooth flywheel inertia: snappy climb on throttle, physical decay on release
+  // Razor-sharp flywheel inertia: immediate needle jump on blip, crisp drop on release
   if (targetRpm >= state.rpm) {
-    const tauUp = 0.045;
+    const tauUp = 0.022;
     next.rpm = state.rpm + (targetRpm - state.rpm) * (1 - Math.exp(-dt / tauUp));
     if (!isEv && throttle > 0.5 && next.shiftCooldownSec <= 0) {
       next.rpm = Math.max(next.rpm, Math.min(redline * 1.02, coupledRpm));
     }
   } else {
-    const tauDown = 0.24;
+    const tauDown = 0.145;
     next.rpm = state.rpm + (targetRpm - state.rpm) * (1 - Math.exp(-dt / tauDown));
   }
   next.rpm = isEv && !car.hasSimulatedEShift
     ? Math.max(0, Math.min(redline, next.rpm))
     : Math.max(perf.idleRpm, Math.min(redline * 1.02, next.rpm));
 
-  // Turbo / Supercharger boost spool & heat soak
+  // Turbo / Supercharger boost spool & heat soak (progressive pre-spool from low RPM)
   if (perf.isSupercharged) {
     const target = perf.maxBoostBar * throttle;
     next.boostBar += (target - next.boostBar) * (1 - Math.exp(-dt / Math.max(0.03, perf.spoolTauSec)));
   } else if (perf.hasTurbo) {
-    const overThreshold = next.rpm >= perf.spoolThresholdRpm;
+    const spoolSpan = Math.max(450, perf.spoolThresholdRpm - perf.idleRpm + 350);
+    const spoolReady = Math.max(0, Math.min(1, (next.rpm - (perf.idleRpm + 200)) / spoolSpan));
     const heatSoakPenalty = next.boostHeat > 0.85 ? 1 - ((next.boostHeat - 0.85) / 0.15) * 0.25 : 1;
     const overboost = next.boostActive ? 1.18 : 1.0;
     const targetBoost =
-      throttle > 0.15 && overThreshold
-        ? perf.maxBoostBar * throttle * overboost * heatSoakPenalty
+      throttle > 0.08
+        ? perf.maxBoostBar * throttle * (0.22 + 0.78 * spoolReady) * overboost * heatSoakPenalty
         : 0;
-    const tau = targetBoost > next.boostBar ? perf.spoolTauSec : 0.12;
+    const tau = targetBoost > next.boostBar ? perf.spoolTauSec : 0.11;
     next.boostBar += (targetBoost - next.boostBar) * (1 - Math.exp(-dt / Math.max(0.03, tau)));
 
     // BOV trigger on sudden throttle lift-off
@@ -327,6 +332,8 @@ export function stepVehiclePhysics(
   const peakWheelForceEv = (perf.peakTorqueNm * evDriveRatio * perf.drivetrainEfficiency) / wheelR;
   const powerWheelForceEv =
     (perf.effectiveMotorKw * 1000 * perf.drivetrainEfficiency) / Math.max(0.5, next.speedMs);
+  const lowSpeedTorqueMult =
+    !isEv && throttle > 0.1 ? 1 + 0.18 * Math.max(0, 1 - next.speedMs / 12) : 1;
   const wheelForceRaw = isEv
     ? Math.min(peakWheelForceEv, powerWheelForceEv) *
       throttle *
@@ -335,6 +342,7 @@ export function stepVehiclePhysics(
       overboostMult
     : (rawTorqueNm *
         throttle *
+        lowSpeedTorqueMult *
         totalRatio *
         perf.drivetrainEfficiency *
         shiftCut *
@@ -432,11 +440,11 @@ export function stepFreeRevPhysics(
     prevThrottle: clampedThrottle,
   };
 
-  // Free-rev inertia scaled by displacement & flywheel feel
+  // Free-rev inertia scaled by displacement & snappy modern throttle feel
   const revUpRate = isEv
-    ? redline * 1.45
-    : 5200 + (1500 / Math.max(660, perf.effectiveDisplacementCc)) * 2200;
-  const revDownRate = isEv ? redline * 1.05 : 4000;
+    ? redline * 1.75
+    : 6600 + (1500 / Math.max(660, perf.effectiveDisplacementCc)) * 2700;
+  const revDownRate = isEv ? redline * 1.25 : 4800;
 
   if (clampedThrottle > 0.05) {
     next.rpm += revUpRate * clampedThrottle * dt;
