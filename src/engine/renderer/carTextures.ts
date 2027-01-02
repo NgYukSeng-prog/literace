@@ -74,13 +74,13 @@ function paintGrilleCavity(canvas: HTMLCanvasElement, sig: DesignSignature): voi
     ctx.fillRect(0, 0, w, h);
     drawHoneycombCells(ctx, w, h, 26);
 
-    for (let y = 26; y <= h - 22; y += 26) {
-      const rowShift = (Math.round(y / 26) % 2) * 20;
-      for (let x = 28 + rowShift; x <= w - 28; x += 40) {
+    for (let y = 24; y <= h - 20; y += 24) {
+      const rowShift = (Math.round(y / 24) % 2) * 19;
+      for (let x = 24 + rowShift; x <= w - 24; x += 38) {
         const centerDist = Math.abs(x - w * 0.5) / (w * 0.5);
-        const pw = 8.5 + (1 - centerDist) * 4.5;
-        const ph = 4.5;
-        ctx.fillStyle = '#f1f5f9';
+        const pw = 9.2 + (1 - centerDist) * 5.0;
+        const ph = 4.8;
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.moveTo(x - pw, y);
         ctx.lineTo(x, y - ph);
@@ -124,38 +124,38 @@ function paintGrilleCavity(canvas: HTMLCanvasElement, sig: DesignSignature): voi
   if (sig === 'toyota_hilux_grs') {
     // Huge matte-black hex mesh grille with bold white TOYOTA bar & red GR badge
     drawHoneycombCells(ctx, w, h, 24);
-    ctx.fillStyle = '#0d1118';
-    ctx.fillRect(0, h * 0.28, w, h * 0.44);
-    ctx.strokeStyle = '#334155';
+    ctx.fillStyle = '#070a10';
+    ctx.fillRect(0, h * 0.27, w, h * 0.46);
+    ctx.strokeStyle = '#64748b';
     ctx.lineWidth = 4;
-    ctx.strokeRect(2, h * 0.28, w - 4, h * 0.44);
+    ctx.strokeRect(2, h * 0.27, w - 4, h * 0.46);
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 58px "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 62px "Segoe UI", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TOYOTA', w * 0.5, h * 0.51);
+    ctx.fillText('TOYOTA', w * 0.5, h * 0.5);
 
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(w - 112, h * 0.64, 72, 32);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(w - 116, h * 0.63, 76, 34);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 22px Arial, sans-serif';
-    ctx.fillText('GR', w - 76, h * 0.8);
+    ctx.font = '900 23px Arial, sans-serif';
+    ctx.fillText('GR', w - 78, h * 0.8);
     return;
   }
 
   if (sig === 'nissan_almera') {
     drawHoneycombCells(ctx, w, h, 20);
     // Nissan circular chrome badge centered high inside V-Motion cavity
-    ctx.strokeStyle = '#f1f5f9';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.42, 26, 0, Math.PI * 2);
+    ctx.arc(w * 0.5, h * 0.42, 28, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(w * 0.5 - 30, h * 0.36, 60, 14);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 11px Arial, sans-serif';
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(w * 0.5 - 32, h * 0.35, 64, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 12px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('NISSAN', w * 0.5, h * 0.43);

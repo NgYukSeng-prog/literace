@@ -547,7 +547,8 @@ export function createMalaysiaSkylineGroup(
 }
 
 /**
- * Multi-frond lush Malaysian oil palm tree replacing bare single-cone triangles.
+ * Realistic Malaysian oil palm tree with ringed tapered trunk, coconut crown cluster,
+ * and 9 gracefully arching multi-segment drooping fronds.
  */
 export function createLushOilPalm(
   trunkMat: THREE.Material,
@@ -555,35 +556,60 @@ export function createLushOilPalm(
   heightScale = 1
 ): THREE.Group {
   const grp = new THREE.Group();
-  const trunkH = 6.2 * heightScale;
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.2 * heightScale, 0.36 * heightScale, trunkH, 7),
+  const trunkH = 6.4 * heightScale;
+  const lowerTrunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28 * heightScale, 0.42 * heightScale, trunkH * 0.55, 9),
     trunkMat
   );
-  trunk.position.y = trunkH * 0.5;
-  grp.add(trunk);
+  lowerTrunk.position.y = trunkH * 0.275;
+  grp.add(lowerTrunk);
+  const upperTrunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2 * heightScale, 0.28 * heightScale, trunkH * 0.5, 9),
+    trunkMat
+  );
+  upperTrunk.position.y = trunkH * 0.78;
+  grp.add(upperTrunk);
+
+  // Subtle dark palm crown/bulb
+  const crownBulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.42 * heightScale, 8, 6),
+    trunkMat
+  );
+  crownBulb.position.y = trunkH;
+  grp.add(crownBulb);
 
   const crown = new THREE.Group();
-  crown.position.y = trunkH;
-  const frondGeo = new THREE.BoxGeometry(0.72 * heightScale, 0.08 * heightScale, 3.2 * heightScale);
-  frondGeo.translate(0, 0, 1.5 * heightScale);
+  crown.position.y = trunkH + 0.08 * heightScale;
 
-  const frondCount = 7;
+  // 9 arching multi-segment drooping fronds (upper tier + lower drooping tier)
+  const seg1Geo = new THREE.BoxGeometry(0.58 * heightScale, 0.06 * heightScale, 1.85 * heightScale);
+  seg1Geo.translate(0, 0, 0.92 * heightScale);
+  const seg2Geo = new THREE.BoxGeometry(0.76 * heightScale, 0.05 * heightScale, 1.95 * heightScale);
+  seg2Geo.translate(0, 0, 0.97 * heightScale);
+  const seg3Geo = new THREE.BoxGeometry(0.44 * heightScale, 0.04 * heightScale, 1.55 * heightScale);
+  seg3Geo.translate(0, 0, 0.77 * heightScale);
+
+  const frondCount = 9;
   for (let i = 0; i < frondCount; i++) {
-    const yaw = (i / frondCount) * Math.PI * 2;
+    const yaw = (i / frondCount) * Math.PI * 2 + (i % 2) * 0.14;
+    const isUpper = i % 3 === 0;
     const pivot = new THREE.Group();
     pivot.rotation.y = yaw;
-    const inner = new THREE.Mesh(frondGeo, frondMat);
-    inner.rotation.x = 0.25;
-    pivot.add(inner);
 
-    const tip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46 * heightScale, 0.06 * heightScale, 1.7 * heightScale),
-      frondMat
-    );
-    tip.position.set(0, -0.58 * heightScale, 3.25 * heightScale);
-    tip.rotation.x = 0.62;
-    pivot.add(tip);
+    const s1 = new THREE.Mesh(seg1Geo, frondMat);
+    s1.rotation.x = isUpper ? -0.34 : -0.08;
+    pivot.add(s1);
+
+    const s2 = new THREE.Mesh(seg2Geo, frondMat);
+    s2.position.set(0, isUpper ? 0.6 : 0.14, 1.72 * heightScale);
+    s2.rotation.x = isUpper ? 0.14 : 0.34;
+    pivot.add(s2);
+
+    const s3 = new THREE.Mesh(seg3Geo, frondMat);
+    s3.position.set(0, isUpper ? 0.34 : -0.48, 3.45 * heightScale);
+    s3.rotation.x = isUpper ? 0.62 : 0.88;
+    pivot.add(s3);
+
     crown.add(pivot);
   }
   grp.add(crown);

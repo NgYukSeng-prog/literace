@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { POWERTRAIN_THEMES } from '../../data/cars';
 import type { CarSpec, GraphicsQuality, TimeOfDay } from '../../types';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
@@ -153,6 +158,9 @@ export class ShowcaseScene {
   private readonly skyDome: SkyDomeHandle;
   private readonly skyline: MalaysiaSkylineHandle;
   private readonly studioEnv: StudioEnvHandle;
+  private readonly reflector: Reflector | null;
+  private readonly composer: EffectComposer | null;
+  private readonly bloomPass: UnrealBloomPass | null;
   private readonly resizeObserver: ResizeObserver;
 
   private carHandle: ProceduralCarHandle | null = null;
@@ -294,6 +302,39 @@ export class ShowcaseScene {
     plinth.receiveShadow = true;
     this.turretGroup.add(plinth);
 
+    // Real-time mirror-wet showroom floor reflection underneath the car (medium/high graphics)
+    if (options.graphics !== 'low') {
+      const reflGeo = new THREE.CircleGeometry(3.3, 64);
+      this.reflector = new Reflector(reflGeo, {
+        clipBias: 0.004,
+        textureWidth: options.graphics === 'high' ? 1024 : 512,
+        textureHeight: options.graphics === 'high' ? 1024 : 512,
+        color: 0x526076,
+      });
+      this.reflector.rotation.x = -Math.PI / 2;
+      this.reflector.position.y = -0.002;
+      this.turretGroup.add(this.reflector);
+
+      // Dark satin-epoxy tint overlay so reflections look rich, subtle & photographic
+      const epoxyOverlay = new THREE.Mesh(
+        new THREE.CircleGeometry(3.32, 64),
+        new THREE.MeshStandardMaterial({
+          color: 0x0b1019,
+          roughness: 0.42,
+          metalness: 0.14,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        })
+      );
+      epoxyOverlay.rotation.x = -Math.PI / 2;
+      epoxyOverlay.position.y = 0.001;
+      epoxyOverlay.receiveShadow = true;
+      this.turretGroup.add(epoxyOverlay);
+    } else {
+      this.reflector = null;
+    }
+
     const bezelMat = new THREE.MeshStandardMaterial({
       color: 0x64748b,
       roughness: 0.26,
@@ -353,6 +394,25 @@ export class ShowcaseScene {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 5.0, 12), archMat);
       pole.position.set(Math.cos(angle) * 7.8, 2.36, Math.sin(angle) * 7.8);
       this.scene.add(pole);
+    }
+
+    // Selective HDR optical bloom composer (threshold 1.05 blooms ONLY lamps & specular highlights)
+    if (options.graphics !== 'low') {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.setPixelRatio(this.getMaxPixelRatio(options.graphics));
+      this.composer.setSize(width, height);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.22,
+        0.38,
+        1.22
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    } else {
+      this.composer = null;
+      this.bloomPass = null;
     }
 
     // Load initial car
@@ -551,6 +611,13 @@ export class ShowcaseScene {
     this.applyViewOffset();
     this.renderer.setPixelRatio(this.getMaxPixelRatio(this.graphics));
     this.renderer.setSize(width, height, false);
+    if (this.composer) {
+      this.composer.setPixelRatio(this.getMaxPixelRatio(this.graphics));
+      this.composer.setSize(width, height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(width, height);
+    }
   }
 
   private updateCamera(): void {
@@ -578,7 +645,11 @@ export class ShowcaseScene {
     }
 
     this.updateCamera();
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer && this.graphics !== 'low') {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   public dispose(): void {
@@ -605,6 +676,15 @@ export class ShowcaseScene {
       this.carHandle = null;
     }
 
+    if (this.reflector) {
+      this.reflector.getRenderTarget().dispose();
+    }
+    if (this.bloomPass) {
+      this.bloomPass.dispose();
+    }
+    if (this.composer) {
+      this.composer.dispose();
+    }
     disposeObject3D(this.scene);
     this.skyDome.dispose();
     this.skyline.dispose();

@@ -134,6 +134,128 @@ function createFittedFasciaPlane(
   return geo;
 }
 
+/**
+ * Subdivides long edges of a 2D automotive polygon so wide curved grilles,
+ * wing-shaped Ethereal Bows, and swept headlamps conform smoothly onto curved body fascias.
+ */
+function subdividePoly(pts: Array<[number, number]>, maxSegLen = 0.14): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(1, Math.ceil(dist / maxSegLen));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
+}
+
+function buildConformalShapeGeometry(
+  pts2D: Array<[number, number]>,
+  centerY: number,
+  zOffset: number,
+  evalSurfaceZ: (x: number, y: number) => number,
+  depth = 0,
+  mirrorRear = false,
+  holePts?: Array<[number, number]>
+): THREE.BufferGeometry {
+  const sub = subdividePoly(pts2D, 0.13);
+  const shape = new THREE.Shape();
+  sub.forEach(([px, py], i) => {
+    if (i === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+  });
+  shape.closePath();
+
+  if (holePts && holePts.length >= 3) {
+    const subH = subdividePoly(holePts, 0.13);
+    const hole = new THREE.Path();
+    subH.forEach(([px, py], i) => {
+      if (i === 0) hole.moveTo(px, py);
+      else hole.lineTo(px, py);
+    });
+    hole.closePath();
+    shape.holes.push(hole);
+  }
+
+  const geo =
+    depth > 0
+      ? new THREE.ExtrudeGeometry(shape, {
+          depth,
+          bevelEnabled: true,
+          bevelSize: 0.004,
+          bevelThickness: 0.004,
+          bevelSegments: 1,
+          curveSegments: 1,
+        })
+      : new THREE.ShapeGeometry(shape, 1);
+
+  // Normalize planar UVs cleanly over outer polygon bounds
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [px, py] of sub) {
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  const spanX = Math.max(1e-4, maxX - minX);
+  const spanY = Math.max(1e-4, maxY - minY);
+
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i);
+    const ly = pos.getY(i);
+    const lz = pos.getZ(i);
+    const worldX = mirrorRear ? -lx : lx;
+    const worldY = centerY + ly;
+    const baseZ = evalSurfaceZ(worldX, worldY) + zOffset;
+    pos.setZ(i, mirrorRear ? -(baseZ - lz) : baseZ + lz);
+    if (uv) {
+      uv.setXY(i, (lx - minX) / spanX, (ly - minY) / spanY);
+    }
+  }
+  if (uv) uv.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createConformalPolygonPlate(
+  pts2D: Array<[number, number]>,
+  centerY: number,
+  zOffset: number,
+  evalSurfaceZ: (x: number, y: number) => number,
+  depth = 0,
+  mirrorRear = false
+): THREE.BufferGeometry {
+  return buildConformalShapeGeometry(pts2D, centerY, zOffset, evalSurfaceZ, depth, mirrorRear);
+}
+
+function createConformalFrameRim(
+  outerPts: Array<[number, number]>,
+  innerPts: Array<[number, number]>,
+  centerY: number,
+  zOffset: number,
+  evalSurfaceZ: (x: number, y: number) => number,
+  depth = 0.022
+): THREE.BufferGeometry {
+  return buildConformalShapeGeometry(
+    outerPts,
+    centerY,
+    zOffset,
+    evalSurfaceZ,
+    depth,
+    false,
+    innerPts
+  );
+}
+
 function createRoundedTireGeometry(radius: number, width: number): THREE.LatheGeometry {
   const hw = width * 0.5;
   const inner = radius * 0.65;
@@ -433,14 +555,14 @@ export function buildProceduralCar(
   });
 
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x06101d,
-    roughness: 0.03,
-    metalness: 0.24,
+    color: 0x050912,
+    roughness: 0.02,
+    metalness: 0.14,
     clearcoat: 1.0,
     clearcoatRoughness: 0.02,
-    opacity: 0.85,
+    opacity: 0.9,
     transparent: true,
-    envMapIntensity: 1.85,
+    envMapIntensity: 2.15,
   });
 
   const mirrorGlassMat = new THREE.MeshStandardMaterial({
@@ -466,21 +588,21 @@ export function buildProceduralCar(
   const drlMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: car.powertrain === 'ev' ? 0xbae6fd : 0xf0f9ff,
-    emissiveIntensity: 3.1,
+    emissiveIntensity: 3.4,
     roughness: 0.08,
   });
 
   const projectorMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: sig === 'perodua_kancil' ? 0xfef08a : 0xe0f2fe,
-    emissiveIntensity: 2.4,
+    emissiveIntensity: 3.2,
     roughness: 0.05,
   });
 
   const taillightMat = new THREE.MeshStandardMaterial({
     color: 0xff2a2a,
     emissive: 0xdc2626,
-    emissiveIntensity: 2.3,
+    emissiveIntensity: 2.8,
     roughness: 0.1,
   });
 
@@ -488,7 +610,7 @@ export function buildProceduralCar(
     map: texSet.rearBarTex,
     emissive: 0xffffff,
     emissiveMap: texSet.rearBarTex,
-    emissiveIntensity: 0.92,
+    emissiveIntensity: 1.45,
     roughness: 0.1,
     metalness: 0.25,
   });
@@ -508,7 +630,7 @@ export function buildProceduralCar(
     map: texSet.glowSpriteTex,
     color: car.powertrain === 'ev' ? 0xcffafe : 0xf0f9ff,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.22,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -516,7 +638,7 @@ export function buildProceduralCar(
     map: texSet.glowSpriteTex,
     color: 0xff3b3b,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.2,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -811,141 +933,241 @@ export function buildProceduralCar(
     sig === 'proton_classic' ||
     sig === 'proton_r3_wira'
   ) {
+    // Authentic 6-sided hexagonal Proton Infinite Weave shield + wing-shaped Ethereal Bow!
     const isRedBow = sig === 'proton_s70_rs' || sig === 'proton_x50';
     const bowMat = isRedBow ? accentMat : chromeMat;
-    const gW = outerW * (sig === 'proton_saga' ? 0.46 : 0.5);
-    const gH = bodyHeight * (sig === 'proton_x50' || sig === 'proton_x70' ? 0.132 : 0.114);
-    const gY = noseCenterY - 0.034;
+    const gW = outerW * (sig === 'proton_saga' ? 0.46 : 0.52);
+    const gH = bodyHeight * (sig === 'proton_x50' || sig === 'proton_x70' ? 0.135 : 0.12);
+    const gY = noseCenterY - 0.015;
+    const hh = gH * 0.5;
+    const hwTop = gW * 0.5;
+    const hwMid = gW * 0.54;
+    const hwBot = gW * 0.4;
 
-    const gSurround = new THREE.Mesh(
-      createFittedFasciaBand(gW + 0.03, gH + 0.018, 0.028, gY, 0.002, m.evalFrontZAtX),
+    const hexInner: Array<[number, number]> = [
+      [-hwBot, -hh],
+      [hwBot, -hh],
+      [hwMid, hh * 0.2],
+      [hwTop, hh],
+      [-hwTop, hh],
+      [-hwMid, hh * 0.2],
+    ];
+    const hexOuter: Array<[number, number]> = [
+      [-(hwBot + 0.024), -(hh + 0.016)],
+      [hwBot + 0.024, -(hh + 0.016)],
+      [hwMid + 0.026, hh * 0.2],
+      [hwTop + 0.024, hh + 0.016],
+      [-(hwTop + 0.024), hh + 0.016],
+      [-(hwMid + 0.026), hh * 0.2],
+    ];
+
+    const rim = new THREE.Mesh(
+      createConformalFrameRim(hexOuter, hexInner, gY, 0.022, m.evalFrontZAtX, 0.024),
       trimDarkMat
     );
-    gSurround.position.set(0, gY, 0);
-    group.add(gSurround);
+    rim.position.y = gY;
+    group.add(rim);
 
     const gInsert = new THREE.Mesh(
-      createFittedFasciaPlane(gW, gH, gY, 0.018, m.evalFrontZAtX),
+      createConformalPolygonPlate(hexInner, gY, 0.038, m.evalFrontZAtX, 0),
       grilleMat
     );
-    gInsert.position.set(0, gY, 0);
+    gInsert.position.y = gY;
     group.add(gInsert);
 
-    // Sweeping full-width Ethereal Bow curving flush beneath grille AND headlights
-    const bowY = gY - gH * 0.5 - 0.01;
+    // Sweeping wing-shaped Ethereal Bow curving beneath hex grille & kicking up under swept headlights
+    const bowY = gY - hh - 0.01;
+    const bowWingPts: Array<[number, number]> = [
+      [-(outerW * 0.44), 0.036],
+      [-(hwMid + 0.02), -0.008],
+      [hwMid + 0.02, -0.008],
+      [outerW * 0.44, 0.036],
+      [outerW * 0.44, 0.018],
+      [hwMid + 0.024, -0.025],
+      [-(hwMid + 0.024), -0.025],
+      [-(outerW * 0.44), 0.018],
+    ];
     const bow = new THREE.Mesh(
-      createFittedFasciaBand(outerW * 0.86, isRedBow ? 0.018 : 0.015, 0.026, bowY, 0.014, m.evalFrontZAtX),
+      createConformalPolygonPlate(bowWingPts, bowY, 0.028, m.evalFrontZAtX, 0.02),
       bowMat
     );
-    bow.position.set(0, bowY, 0);
+    bow.position.y = bowY;
     group.add(bow);
 
-    const damW = outerW * 0.54;
-    const damH = bodyHeight * 0.11;
-    const damY = sillY + damH * 0.55 + 0.038;
-    const damBox = new THREE.Mesh(
-      createFittedFasciaBand(damW, damH, 0.026, damY, 0.002, m.evalFrontZAtX),
+    // Sculpted trapezoidal lower honeycomb air dam
+    const damW = outerW * 0.56;
+    const damH = bodyHeight * 0.112;
+    const damY = sillY + damH * 0.56 + 0.036;
+    const dhh = damH * 0.5;
+    const damPts: Array<[number, number]> = [
+      [-damW * 0.52, -dhh],
+      [damW * 0.52, -dhh],
+      [damW * 0.44, dhh],
+      [-damW * 0.44, dhh],
+    ];
+    const damBack = new THREE.Mesh(
+      createConformalPolygonPlate(damPts, damY, 0.02, m.evalFrontZAtX, 0.018),
       trimDarkMat
     );
-    damBox.position.set(0, damY, 0);
-    group.add(damBox);
+    damBack.position.y = damY;
+    group.add(damBack);
     const damFace = new THREE.Mesh(
-      createFittedFasciaPlane(damW * 0.94, damH * 0.86, damY, 0.017, m.evalFrontZAtX),
+      createConformalPolygonPlate(damPts, damY, 0.046, m.evalFrontZAtX, 0),
       sig === 'proton_r3_wira'
         ? new THREE.MeshStandardMaterial({ map: texSet.intercoolerTex, metalness: 0.78, roughness: 0.28 })
         : intakeMat
     );
-    damFace.position.set(0, damY, 0);
+    damFace.position.y = damY;
     group.add(damFace);
   } else if (sig === 'perodua_myvi') {
-    const barW = outerW * 0.44;
+    // Sleek V-tapered upper Perodua bar + massive flared trapezoidal lower honeycomb mouth
+    const barW = outerW * 0.46;
     const barH = 0.068;
-    const barY = noseCenterY + 0.042;
+    const barY = noseCenterY + 0.056;
+    const upperPts: Array<[number, number]> = [
+      [-barW * 0.42, -barH * 0.5],
+      [barW * 0.42, -barH * 0.5],
+      [barW * 0.52, barH * 0.5],
+      [-barW * 0.52, barH * 0.5],
+    ];
     const upperBar = new THREE.Mesh(
-      createFittedFasciaBand(barW, barH, 0.026, barY, 0.002, m.evalFrontZAtX),
+      createConformalPolygonPlate(upperPts, barY, 0.02, m.evalFrontZAtX, 0.018),
       trimDarkMat
     );
-    upperBar.position.set(0, barY, 0);
+    upperBar.position.y = barY;
     group.add(upperBar);
     const badgeFace = new THREE.Mesh(
-      createFittedFasciaPlane(barW * 0.94, barH * 0.88, barY, 0.017, m.evalFrontZAtX),
+      createConformalPolygonPlate(upperPts, barY, 0.046, m.evalFrontZAtX, 0),
       grilleMat
     );
-    badgeFace.position.set(0, barY, 0);
+    badgeFace.position.y = barY;
     group.add(badgeFace);
 
-    const damW = outerW * 0.58;
-    const damH = bodyHeight * 0.175;
-    const damY = sillY + damH * 0.52 + 0.04;
+    const damW = outerW * 0.62;
+    const damH = bodyHeight * 0.17;
+    const damY = sillY + damH * 0.54 + 0.036;
+    const dhh = damH * 0.5;
+    const trapPts: Array<[number, number]> = [
+      [-damW * 0.54, -dhh],
+      [damW * 0.54, -dhh],
+      [damW * 0.42, dhh],
+      [-damW * 0.42, dhh],
+    ];
     const lowerTrap = new THREE.Mesh(
-      createFittedFasciaBand(damW, damH, 0.028, damY, 0.002, m.evalFrontZAtX),
+      createConformalPolygonPlate(trapPts, damY, 0.022, m.evalFrontZAtX, 0.018),
       trimDarkMat
     );
-    lowerTrap.position.set(0, damY, 0);
+    lowerTrap.position.y = damY;
     group.add(lowerTrap);
     const trapMesh = new THREE.Mesh(
-      createFittedFasciaPlane(damW * 0.94, damH * 0.88, damY, 0.018, m.evalFrontZAtX),
+      createConformalPolygonPlate(trapPts, damY, 0.048, m.evalFrontZAtX, 0),
       intakeMat
     );
-    trapMesh.position.set(0, damY, 0);
+    trapMesh.position.y = damY;
     group.add(trapMesh);
   } else if (sig === 'nissan_almera') {
-    const gW = outerW * 0.44;
+    // True tapered trapezoidal V-Motion grille + continuous 3D sculpted V chrome bezel!
+    const gW = outerW * 0.48;
     const gH = bodyHeight * 0.19;
-    const gY = noseCenterY - 0.032;
-    const vBox = new THREE.Mesh(
-      createFittedFasciaBand(gW + 0.026, gH + 0.018, 0.028, gY, 0.004, m.evalFrontZAtX),
+    const gY = noseCenterY - 0.018;
+    const hh = gH * 0.5;
+    const hwTop = gW * 0.52;
+    const hwBot = gW * 0.25;
+
+    const innerTrap: Array<[number, number]> = [
+      [-hwBot, -hh],
+      [hwBot, -hh],
+      [hwTop, hh],
+      [-hwTop, hh],
+    ];
+    // Continuous U/V-shaped chrome ribbon (open at top, seamlessly wrapping sides + bottom!)
+    const thick = 0.036;
+    const vChromeRibbon: Array<[number, number]> = [
+      [-(hwTop + thick), hh],
+      [-hwTop, hh],
+      [-hwBot, -hh],
+      [hwBot, -hh],
+      [hwTop, hh],
+      [hwTop + thick, hh],
+      [hwBot + thick * 0.85, -(hh + thick * 0.85)],
+      [-(hwBot + thick * 0.85), -(hh + thick * 0.85)],
+    ];
+
+    const vBack = new THREE.Mesh(
+      createConformalPolygonPlate(innerTrap, gY, 0.022, m.evalFrontZAtX, 0.018),
       trimDarkMat
     );
-    vBox.position.set(0, gY, 0);
-    group.add(vBox);
+    vBack.position.y = gY;
+    group.add(vBack);
+
     const vInsert = new THREE.Mesh(
-      createFittedFasciaPlane(gW, gH, gY, 0.02, m.evalFrontZAtX),
+      createConformalPolygonPlate(innerTrap, gY, 0.048, m.evalFrontZAtX, 0),
       grilleMat
     );
-    vInsert.position.set(0, gY, 0);
+    vInsert.position.y = gY;
     group.add(vInsert);
 
-    for (const side of [-1, 1]) {
-      const vx = side * (gW * 0.41);
-      const vdZ = m.evalFrontZAtX(vx + 0.05, gY) - m.evalFrontZAtX(vx - 0.05, gY);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.032, gH * 1.12, 0.036), chromeMat);
-      arm.position.set(vx, gY - 0.002, m.evalFrontZAtX(vx, gY) + 0.038);
-      arm.rotation.z = -side * 0.3;
-      arm.rotation.y = -Math.atan2(vdZ, 0.1) * 0.85;
-      arm.rotation.x = -0.06;
-      group.add(arm);
-    }
-    const vBottomY = gY - gH * 0.51;
-    const vBottom = new THREE.Mesh(
-      createFittedFasciaBand(gW * 0.48, 0.026, 0.036, vBottomY, 0.038, m.evalFrontZAtX),
+    const vBezel = new THREE.Mesh(
+      createConformalPolygonPlate(vChromeRibbon, gY, 0.036, m.evalFrontZAtX, 0.022),
       chromeMat
     );
-    vBottom.position.set(0, vBottomY, 0);
-    group.add(vBottom);
+    vBezel.position.y = gY;
+    group.add(vBezel);
   } else if (sig === 'toyota_hilux_grs') {
-    const gW = outerW * 0.56;
-    const gH = bodyHeight * 0.19;
-    const gY = noseCenterY - 0.095;
-    const gBox = new THREE.Mesh(
-      createFittedFasciaBand(gW + 0.032, gH + 0.024, 0.034, gY, 0.004, m.evalFrontZAtX),
+    // Thick octagonal matte-black Hilux GR Sport grille surround + bold TOYOTA + GR insert
+    const gW = outerW * 0.58;
+    const gH = bodyHeight * 0.195;
+    const gY = noseCenterY - 0.088;
+    const hh = gH * 0.5;
+    const ch = 0.055;
+    const innerOct: Array<[number, number]> = [
+      [-(gW * 0.5 - ch), -hh],
+      [gW * 0.5 - ch, -hh],
+      [gW * 0.5, -(hh - ch)],
+      [gW * 0.5, hh - ch],
+      [gW * 0.5 - ch, hh],
+      [-(gW * 0.5 - ch), hh],
+      [-gW * 0.5, hh - ch],
+      [-gW * 0.5, -(hh - ch)],
+    ];
+    const pad = 0.036;
+    const outerOct: Array<[number, number]> = [
+      [-(gW * 0.5 - ch + pad * 0.4), -(hh + pad)],
+      [gW * 0.5 - ch + pad * 0.4, -(hh + pad)],
+      [gW * 0.5 + pad, -(hh - ch + pad * 0.4)],
+      [gW * 0.5 + pad, hh - ch + pad * 0.4],
+      [gW * 0.5 - ch + pad * 0.4, hh + pad],
+      [-(gW * 0.5 - ch + pad * 0.4), hh + pad],
+      [-(gW * 0.5 + pad), hh - ch + pad * 0.4],
+      [-(gW * 0.5 + pad), -(hh - ch + pad * 0.4)],
+    ];
+
+    const octFrame = new THREE.Mesh(
+      createConformalFrameRim(outerOct, innerOct, gY, 0.02, m.evalFrontZAtX, 0.03),
       trimDarkMat
     );
-    gBox.position.set(0, gY, 0);
-    group.add(gBox);
+    octFrame.position.y = gY;
+    group.add(octFrame);
+
     const gInsert = new THREE.Mesh(
-      createFittedFasciaPlane(gW, gH, gY, 0.023, m.evalFrontZAtX),
+      createConformalPolygonPlate(innerOct, gY, 0.04, m.evalFrontZAtX, 0),
       grilleMat
     );
-    gInsert.position.set(0, gY, 0);
+    gInsert.position.y = gY;
     group.add(gInsert);
 
     const skidY = sillY + 0.068;
+    const skidPts: Array<[number, number]> = [
+      [-gW * 0.36, -0.05],
+      [gW * 0.36, -0.05],
+      [gW * 0.3, 0.05],
+      [-gW * 0.3, 0.05],
+    ];
     const skid = new THREE.Mesh(
-      createFittedFasciaBand(gW * 0.7, 0.1, 0.032, skidY, 0.004, m.evalFrontZAtX),
+      createConformalPolygonPlate(skidPts, skidY, 0.006, m.evalFrontZAtX, 0.026),
       chromeMat
     );
-    skid.position.set(0, skidY, 0);
+    skid.position.y = skidY;
     group.add(skid);
 
     for (const side of [-1, 1]) {
@@ -956,30 +1178,37 @@ export function buildProceduralCar(
       group.add(hook);
     }
   } else if (car.powertrain === 'ev') {
-    const slotW = outerW * (sig === 'ev_malaysian' ? 0.54 : 0.46);
+    const slotW = outerW * (sig === 'ev_malaysian' ? 0.56 : 0.48);
     const slotH = bodyHeight * (sig === 'ev_malaysian' ? 0.1 : 0.078);
     const slotY = sillY + slotH * 0.55 + 0.034;
+    const shh = slotH * 0.5;
+    const slotPts: Array<[number, number]> = [
+      [-slotW * 0.52, -shh],
+      [slotW * 0.52, -shh],
+      [slotW * 0.44, shh],
+      [-slotW * 0.44, shh],
+    ];
     const slot = new THREE.Mesh(
-      createFittedFasciaBand(slotW, slotH, 0.026, slotY, 0.002, m.evalFrontZAtX),
+      createConformalPolygonPlate(slotPts, slotY, 0.022, m.evalFrontZAtX, 0.02),
       trimDarkMat
     );
-    slot.position.set(0, slotY, 0);
+    slot.position.y = slotY;
     group.add(slot);
 
     if (sig === 'ev_malaysian') {
-      const radar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.075, 0.024), interiorMat);
-      radar.position.set(0, slotY, m.evalFrontZAtX(0, slotY) + 0.014);
+      const radar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.072, 0.024), interiorMat);
+      radar.position.set(0, slotY, m.evalFrontZAtX(0, slotY) + 0.034);
       group.add(radar);
-      const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.012, 20), chromeMat);
+      const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.012, 20), chromeMat);
       badge.rotation.x = Math.PI / 2;
-      badge.position.set(0, noseCenterY + 0.048, m.evalFrontZAtX(0, noseCenterY + 0.048) + 0.005);
+      badge.position.set(0, noseCenterY + 0.056, m.evalFrontZAtX(0, noseCenterY + 0.056) + 0.006);
       group.add(badge);
     } else if (sig === 'ev_byd') {
       const bydBadge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.022, 0.014), chromeMat);
-      bydBadge.position.set(0, noseCenterY + 0.036, m.evalFrontZAtX(0, noseCenterY + 0.036) + 0.006);
+      bydBadge.position.set(0, noseCenterY + 0.042, m.evalFrontZAtX(0, noseCenterY + 0.042) + 0.006);
       group.add(bydBadge);
     } else if (sig === 'ev_ioniq_5n') {
-      const visorY = noseCenterY + 0.025;
+      const visorY = noseCenterY + 0.032;
       const visor = new THREE.Mesh(
         createFittedFasciaBand(outerW * 0.84, 0.068, 0.026, visorY, 0.002, m.evalFrontZAtX),
         trimDarkMat
@@ -997,167 +1226,232 @@ export function buildProceduralCar(
     }
   } else {
     const isHuge = sig === 'toyota_gr' || sig === 'chery_jaecoo' || sig === 'mazda_kodo';
-    const gW = outerW * (isHuge ? 0.52 : 0.45);
+    const gW = outerW * (isHuge ? 0.54 : 0.46);
     const gH = bodyHeight * (sig === 'vw_gti' || sig === 'honda_civic_city' ? 0.085 : 0.14);
-    const gY = noseCenterY + 0.015;
-    const gBox = new THREE.Mesh(
-      createFittedFasciaBand(gW + 0.028, gH + 0.02, 0.026, gY, 0.002, m.evalFrontZAtX),
+    const gY = noseCenterY + 0.02;
+    const hh = gH * 0.5;
+    const hexPts: Array<[number, number]> = [
+      [-gW * 0.42, -hh],
+      [gW * 0.42, -hh],
+      [gW * 0.52, hh * 0.2],
+      [gW * 0.48, hh],
+      [-gW * 0.48, hh],
+      [-gW * 0.52, hh * 0.2],
+    ];
+    const gBack = new THREE.Mesh(
+      createConformalPolygonPlate(hexPts, gY, 0.022, m.evalFrontZAtX, 0.02),
       trimDarkMat
     );
-    gBox.position.set(0, gY, 0);
-    group.add(gBox);
+    gBack.position.y = gY;
+    group.add(gBack);
     const gInsert = new THREE.Mesh(
-      createFittedFasciaPlane(gW, gH, gY, 0.017, m.evalFrontZAtX),
+      createConformalPolygonPlate(hexPts, gY, 0.048, m.evalFrontZAtX, 0),
       grilleMat
     );
-    gInsert.position.set(0, gY, 0);
+    gInsert.position.y = gY;
     group.add(gInsert);
 
     if (sig === 'vw_gti') {
       const sY = gY - gH * 0.4;
       const gtiStripe = new THREE.Mesh(
-        createFittedFasciaBand(outerW * 0.84, 0.014, 0.022, sY, 0.014, m.evalFrontZAtX),
+        createFittedFasciaBand(outerW * 0.84, 0.014, 0.022, sY, 0.028, m.evalFrontZAtX),
         accentMat
       );
       gtiStripe.position.set(0, sY, 0);
       group.add(gtiStripe);
     }
 
-    const damW = outerW * (sig === 'toyota_gr' || sig === 'honda_type_r' ? 0.64 : 0.52);
+    const damW = outerW * (sig === 'toyota_gr' || sig === 'honda_type_r' ? 0.64 : 0.54);
     const damH = bodyHeight * (sig === 'toyota_gr' ? 0.16 : 0.12);
     const damY = sillY + damH * 0.54 + 0.036;
-    const damBox = new THREE.Mesh(
-      createFittedFasciaBand(damW, damH, 0.026, damY, 0.002, m.evalFrontZAtX),
+    const dhh = damH * 0.5;
+    const damPts: Array<[number, number]> = [
+      [-damW * 0.52, -dhh],
+      [damW * 0.52, -dhh],
+      [damW * 0.44, dhh],
+      [-damW * 0.44, dhh],
+    ];
+    const damBack = new THREE.Mesh(
+      createConformalPolygonPlate(damPts, damY, 0.02, m.evalFrontZAtX, 0.018),
       trimDarkMat
     );
-    damBox.position.set(0, damY, 0);
-    group.add(damBox);
+    damBack.position.y = damY;
+    group.add(damBack);
     const damFace = new THREE.Mesh(
-      createFittedFasciaPlane(damW * 0.94, damH * 0.88, damY, 0.017, m.evalFrontZAtX),
+      createConformalPolygonPlate(damPts, damY, 0.046, m.evalFrontZAtX, 0),
       sig === 'perodua_kancil'
         ? new THREE.MeshStandardMaterial({ map: texSet.intercoolerTex, metalness: 0.78, roughness: 0.28 })
         : intakeMat
     );
-    damFace.position.set(0, damY, 0);
+    damFace.position.y = damY;
     group.add(damFace);
   }
 
   // Full-width curved front LED lightbar (e.MAS 7, QV-E, Zeekr, GTI)
   if (v.lightbarFront) {
-    const fBarY = noseCenterY + 0.056;
+    const fBarY = noseCenterY + 0.068;
     const fBar = new THREE.Mesh(
-      createFittedFasciaBand(outerW * 0.82, 0.014, 0.024, fBarY, 0.014, m.evalFrontZAtX),
+      createFittedFasciaBand(outerW * 0.82, 0.014, 0.022, fBarY, 0.014, m.evalFrontZAtX),
       drlMat
     );
     fBar.position.set(0, fBarY, 0);
     group.add(fBar);
   }
 
-  // Optical Multi-Element Headlamps + Additive LED Bloom Sprites + Outer Bumper Air Pockets
+  // Swept-Back Angular Optical Headlamps (tapered trapezoid housings wrapping fenders!) + Split EV Pods
   const hlY =
     sig === 'toyota_hilux_grs'
       ? noseCenterY - 0.018
       : sig === 'ev_malaysian'
-        ? noseCenterY + 0.044
-        : noseCenterY + 0.014;
-  const hlW = outerW * (sig === 'ev_malaysian' || sig === 'ev_byd' ? 0.21 : 0.2);
-  const hlH = sig === 'perodua_kancil' ? 0.092 : car.powertrain === 'ev' ? 0.044 : 0.068;
+        ? noseCenterY + 0.068
+        : noseCenterY + 0.028;
+  const hlW = outerW * (sig === 'ev_malaysian' ? 0.22 : sig === 'ev_byd' ? 0.215 : 0.21);
+  const hlH = sig === 'perodua_kancil' ? 0.092 : sig === 'ev_malaysian' ? 0.032 : car.powertrain === 'ev' ? 0.044 : 0.066;
 
   for (const side of [-1, 1] as const) {
-    const hlX = side * (outerW * 0.325);
-    const hlZ = m.evalFrontZAtX(hlX, hlY);
-    const hlGroup = new THREE.Group();
-    hlGroup.position.set(hlX, hlY, hlZ + 0.004);
-    // Estimate tangent yaw from exact surface derivative
-    const dZ = m.evalFrontZAtX(hlX + 0.05, hlY) - m.evalFrontZAtX(hlX - 0.05, hlY);
-    hlGroup.rotation.y = -Math.atan2(dZ, 0.1) * 0.92;
+    const hlCenterX = side * (outerW * 0.34);
+    const hlInnerX = hlCenterX - side * (hlW * 0.5);
+    const hlOuterX = hlCenterX + side * (hlW * 0.52);
 
-    hlGroup.add(new THREE.Mesh(new THREE.BoxGeometry(hlW, hlH, 0.036), trimDarkMat));
+    // Swept-back angular trapezoid (narrows sharply toward grille, sweeps UP & outward toward fender!)
+    const hlTrapPts: Array<[number, number]> =
+      side === 1
+        ? [
+            [hlInnerX, -hlH * 0.42],
+            [hlOuterX, -hlH * 0.14],
+            [hlOuterX, hlH * 0.66],
+            [hlInnerX, hlH * 0.34],
+          ]
+        : [
+            [hlOuterX, -hlH * 0.14],
+            [hlInnerX, -hlH * 0.42],
+            [hlInnerX, hlH * 0.34],
+            [hlOuterX, hlH * 0.66],
+          ];
+
+    const housing = new THREE.Mesh(
+      createConformalPolygonPlate(hlTrapPts, hlY, 0.002, m.evalFrontZAtX, 0.02),
+      trimDarkMat
+    );
+    housing.position.y = hlY;
+    group.add(housing);
+
+    const hlZCenter = m.evalFrontZAtX(hlCenterX, hlY);
+    const dZ = m.evalFrontZAtX(hlCenterX + 0.05, hlY) - m.evalFrontZAtX(hlCenterX - 0.05, hlY);
+    const hlYaw = -Math.atan2(dZ, 0.1) * 0.92;
+    const opticalGrp = new THREE.Group();
+    opticalGrp.position.set(hlCenterX, hlY, hlZCenter + 0.024);
+    opticalGrp.rotation.y = hlYaw;
+    opticalGrp.rotation.z = side * 0.09;
 
     if (sig === 'perodua_kancil') {
       const roundLamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), projectorMat);
       roundLamp.scale.set(1, 1, 0.45);
-      roundLamp.position.z = 0.014;
-      hlGroup.add(roundLamp);
+      opticalGrp.add(roundLamp);
     } else if (sig === 'proton_s70_rs' || sig === 'proton_s70_na') {
       for (let d = -1; d <= 1; d++) {
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(hlW * 0.24, 0.012, 0.018), drlMat);
-        dash.position.set(d * hlW * 0.28, hlH * 0.28, 0.018);
-        hlGroup.add(dash);
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(hlW * 0.23, 0.011, 0.014), drlMat);
+        dash.position.set(d * hlW * 0.27, hlH * 0.28, 0.004);
+        opticalGrp.add(dash);
       }
       const proj = new THREE.Mesh(new THREE.SphereGeometry(hlH * 0.24, 14, 10), projectorMat);
-      proj.scale.set(1.2, 0.88, 0.5);
-      proj.position.set(side * -0.02, -hlH * 0.1, 0.016);
-      hlGroup.add(proj);
+      proj.scale.set(1.22, 0.85, 0.46);
+      proj.position.set(side * -0.022, -hlH * 0.1, 0.002);
+      opticalGrp.add(proj);
     } else if (sig === 'perodua_myvi') {
       for (const px of [-hlW * 0.2, hlW * 0.16]) {
         const pod = new THREE.Mesh(new THREE.SphereGeometry(hlH * 0.24, 14, 10), projectorMat);
-        pod.scale.set(1.25, 0.85, 0.48);
-        pod.position.set(px, hlH * 0.08, 0.016);
-        hlGroup.add(pod);
+        pod.scale.set(1.28, 0.82, 0.46);
+        pod.position.set(px, hlH * 0.08, 0.002);
+        opticalGrp.add(pod);
       }
-      const eyelid = new THREE.Mesh(new THREE.BoxGeometry(hlW * 0.92, 0.011, 0.018), chromeMat);
-      eyelid.position.set(0, -hlH * 0.34, 0.018);
-      hlGroup.add(eyelid);
+      const eyelid = new THREE.Mesh(new THREE.BoxGeometry(hlW * 0.9, 0.01, 0.014), chromeMat);
+      eyelid.position.set(0, -hlH * 0.3, 0.004);
+      opticalGrp.add(eyelid);
+    } else if (sig === 'ev_malaysian') {
+      // Razor-slim upper EV LED DRL blade only (main beams live in lower bumper pods below!)
+      const razorBlade = new THREE.Mesh(new THREE.BoxGeometry(hlW * 0.92, 0.014, 0.014), drlMat);
+      razorBlade.position.set(0, 0, 0.004);
+      opticalGrp.add(razorBlade);
     } else {
       for (const px of [-hlW * 0.18, hlW * 0.16]) {
         const pod = new THREE.Mesh(new THREE.SphereGeometry(hlH * 0.24, 14, 10), projectorMat);
-        pod.scale.set(1.15, 0.88, 0.48);
-        pod.position.set(px, -hlH * 0.05, 0.016);
-        hlGroup.add(pod);
+        pod.scale.set(1.18, 0.86, 0.46);
+        pod.position.set(px, -hlH * 0.04, 0.002);
+        opticalGrp.add(pod);
       }
-      const drlBlade = new THREE.Mesh(new THREE.BoxGeometry(hlW * 0.9, 0.013, 0.018), drlMat);
-      drlBlade.position.set(0, hlH * 0.32, 0.018);
-      hlGroup.add(drlBlade);
+      const drlBlade = new THREE.Mesh(new THREE.BoxGeometry(hlW * 0.88, 0.012, 0.014), drlMat);
+      drlBlade.position.set(0, hlH * 0.3, 0.004);
+      opticalGrp.add(drlBlade);
     }
 
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(hlW * 1.02, hlH * 1.04, 0.012), lensCoverMat);
-    lens.position.z = 0.022;
-    hlGroup.add(lens);
-
-    // Subtle soft additive LED glow sprite
     const glow = new THREE.Sprite(hlGlowMat);
-    glow.scale.set(0.46, 0.24, 1);
-    glow.position.set(0, 0, 0.045);
-    hlGroup.add(glow);
+    glow.scale.set(0.42, 0.2, 1);
+    glow.position.set(0, 0, 0.032);
+    opticalGrp.add(glow);
     hlGlowSprites.push(glow);
+    group.add(opticalGrp);
 
-    group.add(hlGroup);
+    const lens = new THREE.Mesh(
+      createConformalPolygonPlate(hlTrapPts, hlY, 0.028, m.evalFrontZAtX, 0),
+      lensCoverMat
+    );
+    lens.position.y = hlY;
+    group.add(lens);
 
-    // Outer Bumper Air-Curtain Pockets & Signature LED Cheeks
-    const ventX = side * (outerW * 0.345);
-    const ventH = bodyHeight * (sig === 'perodua_myvi' ? 0.2 : 0.13);
-    const ventW = outerW * (sig === 'perodua_myvi' ? 0.125 : 0.115);
+    // Angled Trapezoidal Outer Bumper Air-Curtain Pockets & Split EV Main Beam Pods
+    const ventX = side * (outerW * 0.365);
+    const ventH = bodyHeight * (sig === 'perodua_myvi' || sig === 'ev_malaysian' ? 0.21 : 0.135);
+    const ventW = outerW * (sig === 'perodua_myvi' ? 0.13 : 0.12);
     const ventY = sillY + ventH * 0.56 + 0.046;
+    const vhw = ventW * 0.5;
+    const vhh = ventH * 0.5;
+    const pocketPts: Array<[number, number]> = [
+      [ventX - vhw * 0.85, -vhh],
+      [ventX + vhw * 0.85, -vhh],
+      [ventX + vhw, vhh],
+      [ventX - vhw, vhh],
+    ];
+    const pocket = new THREE.Mesh(
+      createConformalPolygonPlate(pocketPts, ventY, 0.002, m.evalFrontZAtX, 0.018),
+      trimDarkMat
+    );
+    pocket.position.y = ventY;
+    group.add(pocket);
+
     const ventZ = m.evalFrontZAtX(ventX, ventY);
     const vdZ = m.evalFrontZAtX(ventX + 0.05, ventY) - m.evalFrontZAtX(ventX - 0.05, ventY);
     const ventYaw = -Math.atan2(vdZ, 0.1) * 0.92;
 
-    const pocket = new THREE.Mesh(new THREE.BoxGeometry(ventW, ventH, 0.026), trimDarkMat);
-    pocket.position.set(ventX, ventY, ventZ + 0.002);
-    pocket.rotation.y = ventYaw;
-    group.add(pocket);
-
     if (sig === 'perodua_myvi') {
       const fangDrl = new THREE.Mesh(new THREE.BoxGeometry(0.018, ventH * 0.82, 0.018), drlMat);
-      fangDrl.position.set(ventX, ventY, ventZ + 0.016);
+      fangDrl.position.set(ventX, ventY, ventZ + 0.02);
       fangDrl.rotation.y = ventYaw;
       fangDrl.rotation.z = side * -0.14;
       group.add(fangDrl);
+    } else if (sig === 'ev_malaysian') {
+      // Split-headlamp main EV projector pods tucked cleanly inside outer vertical pockets!
+      for (const py of [ventY + ventH * 0.16, ventY - ventH * 0.1]) {
+        const pod = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), projectorMat);
+        pod.scale.set(1.15, 0.78, 0.45);
+        pod.position.set(ventX, py, m.evalFrontZAtX(ventX, py) + 0.022);
+        pod.rotation.y = ventYaw;
+        group.add(pod);
+      }
     } else if (sig === 'ev_byd') {
       for (let s = 0; s < 4; s++) {
-        const slash = new THREE.Mesh(new THREE.BoxGeometry(ventW * 0.62, 0.01, 0.016), drlMat);
-        slash.position.set(ventX, ventY - ventH * 0.32 + s * 0.032, ventZ + 0.016);
+        const slash = new THREE.Mesh(new THREE.BoxGeometry(ventW * 0.68, 0.01, 0.016), drlMat);
+        slash.position.set(ventX, ventY - ventH * 0.32 + s * 0.032, ventZ + 0.022);
         slash.rotation.y = ventYaw;
         slash.rotation.z = side * 0.22;
         group.add(slash);
       }
-    } else if (sig === 'proton_s70_rs' || sig === 'proton_s70_na' || sig === 'ev_malaysian') {
+    } else if (sig === 'proton_s70_rs' || sig === 'proton_s70_na') {
       const outerTrim = new THREE.Mesh(
         new THREE.BoxGeometry(0.016, ventH * 0.86, 0.018),
-        sig === 'proton_s70_rs' ? accentMat : sig === 'ev_malaysian' ? trimDarkMat : chromeMat
+        sig === 'proton_s70_rs' ? accentMat : chromeMat
       );
-      outerTrim.position.set(ventX + side * 0.032, ventY, ventZ + 0.016);
+      outerTrim.position.set(ventX + side * 0.028, ventY, ventZ + 0.022);
       outerTrim.rotation.y = ventYaw;
       outerTrim.rotation.z = side * 0.16;
       group.add(outerTrim);
@@ -1515,7 +1809,7 @@ export function buildProceduralCar(
   const plateFrameGeo = new THREE.BoxGeometry(0.505, 0.135, 0.02);
 
   const frontPlateY = sig === 'toyota_hilux_grs' ? sillY + 0.15 : sillY + 0.14;
-  const frontPlateZ = m.evalFrontZAtX(0, frontPlateY) + 0.018;
+  const frontPlateZ = m.evalFrontZAtX(0, frontPlateY) + 0.05;
   const frontPlateFrame = new THREE.Mesh(plateFrameGeo, trimDarkMat);
   frontPlateFrame.position.set(0, frontPlateY, frontPlateZ);
   group.add(frontPlateFrame);
@@ -1535,7 +1829,7 @@ export function buildProceduralCar(
 
   // 13. Flush Deep-Concave Forged Alloy Wheels + Wheel-Well Liners + Subtle Cladding Flares
   const wheels: THREE.Object3D[] = [];
-  const halfTrack = outerW * 0.5 - v.wheelWidth * 0.44;
+  const halfTrack = outerW * 0.5 - v.wheelWidth * 0.4;
   const wheelStyle: WheelStyle =
     v.wheelStyle ?? (car.powertrain === 'ev' ? 'ev_turbine' : 'five_spoke');
   const darkRim =
@@ -1635,9 +1929,9 @@ export function buildProceduralCar(
       plateTex = nextTex;
     },
     setBraking(braking: boolean) {
-      taillightMat.emissiveIntensity = braking ? 5.2 : 2.3;
-      rearBarMat.emissiveIntensity = braking ? 2.5 : 0.92;
-      tlGlowMat.opacity = braking ? 0.78 : 0.34;
+      taillightMat.emissiveIntensity = braking ? 5.6 : 2.8;
+      rearBarMat.emissiveIntensity = braking ? 2.8 : 1.45;
+      tlGlowMat.opacity = braking ? 0.6 : 0.2;
     },
     setRevVisuals(
       rpmNorm,
@@ -1694,7 +1988,7 @@ export function buildProceduralCar(
         );
       }
 
-      hlGlowMat.opacity = boosting ? 0.62 : 0.42;
+      hlGlowMat.opacity = boosting ? 0.44 : 0.22;
       void hlGlowSprites;
       void tlGlowSprites;
     },

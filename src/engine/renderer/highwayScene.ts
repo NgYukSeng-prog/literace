@@ -90,6 +90,47 @@ const DEST_SIGNS = [
   ['R&R SEREMBAN', 'PETROL · DC CHARGER ↗'],
 ] as const;
 
+function createTropicalGrassTexture(tod: TimeOfDay): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const base = tod === 'day' ? '#1e5c31' : tod === 'sunset' ? '#253b1e' : '#0b2217';
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 256, 256);
+    let seed = 5113;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 3200; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const bright = rand() > 0.45;
+      ctx.fillStyle =
+        tod === 'day'
+          ? bright
+            ? 'rgba(42, 122, 62, 0.45)'
+            : 'rgba(18, 62, 34, 0.5)'
+          : tod === 'sunset'
+            ? bright
+              ? 'rgba(66, 86, 36, 0.4)'
+              : 'rgba(20, 34, 18, 0.5)'
+            : bright
+              ? 'rgba(20, 60, 44, 0.45)'
+              : 'rgba(6, 18, 12, 0.55)';
+      ctx.fillRect(x, y, 3, 4);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 72);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createRoadTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -521,8 +562,14 @@ export class HighwayScene {
     this.skyline.group.position.set(0, -1, 330);
     this.scene.add(this.skyline.group);
 
-    // Repeating ground plane & rolling highway asphalt chunks (3 chunks x 220m)
-    const groundMat = new THREE.MeshStandardMaterial({ color: palette.grass, roughness: 0.95 });
+    // Repeating textured tropical Malaysian turf ground & rolling highway asphalt chunks (3 chunks x 240m)
+    const grassTex = createTropicalGrassTexture(options.timeOfDay);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: grassTex,
+      roughness: 0.96,
+      metalness: 0.02,
+    });
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 900), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.06, 200);
@@ -609,12 +656,24 @@ export class HighwayScene {
       }
 
       if (i % 4 === 0) {
-        const hillL = new THREE.Mesh(new THREE.ConeGeometry(34, 18, 7), hillMat);
-        hillL.position.set(-52, 8, 0);
+        // Smooth organic rainforest rolling hills with clustered canopy tops (zero pyramid cones!)
+        const hillGeo = new THREE.SphereGeometry(48, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+        hillGeo.scale(1.4, 0.34, 1.15);
+        const hillL = new THREE.Mesh(hillGeo, hillMat);
+        hillL.position.set(-76, -1.5, 0);
         grp.add(hillL);
-        const hillR = new THREE.Mesh(new THREE.ConeGeometry(38, 22, 7), hillMat);
-        hillR.position.set(56, 10, 14);
+        const hillR = new THREE.Mesh(hillGeo, hillMat);
+        hillR.position.set(82, -1.5, 14);
         grp.add(hillR);
+
+        for (const side of [-1, 1]) {
+          for (let c = 0; c < 3; c++) {
+            const canopy = new THREE.Mesh(new THREE.SphereGeometry(8.5 + c * 2.5, 10, 8), frondMat);
+            canopy.scale.set(1.2, 0.65, 1.1);
+            canopy.position.set(side * (34 + c * 14), 5.2 + (c % 2) * 3.8, (c - 1) * 10);
+            grp.add(canopy);
+          }
+        }
       }
 
       this.scene.add(grp);

@@ -61,68 +61,68 @@ export function getBodySilhouette(bodyType: BodyType): BodySilhouetteSpec {
     case 'hatchback':
       return {
         cowlZ: 0.2,
-        cowlY: 0.51,
+        cowlY: 0.535,
         roofFrontZ: 0.0,
         roofPeakZ: -0.16,
         roofPeakY: 0.95,
         roofRearZ: -0.36,
         roofRearY: 0.92,
         backlightBaseZ: -0.458,
-        backlightBaseY: 0.56,
+        backlightBaseY: 0.575,
         noseTipZ: 0.492,
-        noseTipY: 0.33,
+        noseTipY: 0.31,
         hoodMidZ: 0.33,
-        hoodMidY: 0.46,
+        hoodMidY: 0.455,
         tailTopZ: -0.478,
-        tailTopY: 0.52,
+        tailTopY: 0.53,
         rearFaceZ: -0.492,
-        deckFrontLipY: 0.37,
-        deckRearLipY: 0.5,
-        beltMidY: 0.54,
+        deckFrontLipY: 0.345,
+        deckRearLipY: 0.51,
+        beltMidY: 0.565,
       };
     case 'fastback':
       return {
         cowlZ: 0.195,
-        cowlY: 0.5,
+        cowlY: 0.535,
         roofFrontZ: -0.02,
         roofPeakZ: -0.14,
-        roofPeakY: 0.93,
+        roofPeakY: 0.92,
         roofRearZ: -0.28,
-        roofRearY: 0.87,
+        roofRearY: 0.855,
         backlightBaseZ: -0.448,
-        backlightBaseY: 0.545,
+        backlightBaseY: 0.565,
         noseTipZ: 0.494,
-        noseTipY: 0.3,
+        noseTipY: 0.27,
         hoodMidZ: 0.33,
-        hoodMidY: 0.44,
+        hoodMidY: 0.425,
         tailTopZ: -0.48,
-        tailTopY: 0.52,
+        tailTopY: 0.53,
         rearFaceZ: -0.494,
-        deckFrontLipY: 0.33,
-        deckRearLipY: 0.5,
-        beltMidY: 0.535,
+        deckFrontLipY: 0.295,
+        deckRearLipY: 0.51,
+        beltMidY: 0.565,
       };
     case 'suv':
       return {
         cowlZ: 0.2,
-        cowlY: 0.54,
+        cowlY: 0.56,
         roofFrontZ: 0.03,
         roofPeakZ: -0.16,
         roofPeakY: 0.96,
         roofRearZ: -0.37,
         roofRearY: 0.93,
         backlightBaseZ: -0.455,
-        backlightBaseY: 0.575,
+        backlightBaseY: 0.585,
         noseTipZ: 0.49,
-        noseTipY: 0.39,
+        noseTipY: 0.38,
         hoodMidZ: 0.34,
         hoodMidY: 0.515,
         tailTopZ: -0.48,
-        tailTopY: 0.545,
+        tailTopY: 0.555,
         rearFaceZ: -0.494,
-        deckFrontLipY: 0.43,
-        deckRearLipY: 0.53,
-        beltMidY: 0.565,
+        deckFrontLipY: 0.415,
+        deckRearLipY: 0.535,
+        beltMidY: 0.585,
       };
     case 'mpv':
       return {
@@ -149,24 +149,24 @@ export function getBodySilhouette(bodyType: BodyType): BodySilhouetteSpec {
     case 'pickup':
       return {
         cowlZ: 0.2,
-        cowlY: 0.545,
+        cowlY: 0.555,
         roofFrontZ: 0.07,
         roofPeakZ: -0.03,
         roofPeakY: 0.96,
         roofRearZ: -0.135,
         roofRearY: 0.95,
         backlightBaseZ: -0.155,
-        backlightBaseY: 0.56,
+        backlightBaseY: 0.565,
         noseTipZ: 0.49,
-        noseTipY: 0.44,
+        noseTipY: 0.435,
         hoodMidZ: 0.34,
         hoodMidY: 0.53,
         tailTopZ: -0.482,
-        tailTopY: 0.545,
+        tailTopY: 0.55,
         rearFaceZ: -0.493,
-        deckFrontLipY: 0.48,
-        deckRearLipY: 0.535,
-        beltMidY: 0.558,
+        deckFrontLipY: 0.475,
+        deckRearLipY: 0.54,
+        beltMidY: 0.565,
         bed: {
           zStart: -0.472,
           zEnd: -0.165,
@@ -178,24 +178,24 @@ export function getBodySilhouette(bodyType: BodyType): BodySilhouetteSpec {
     default:
       return {
         cowlZ: 0.205,
-        cowlY: 0.515,
+        cowlY: 0.545,
         roofFrontZ: -0.005,
         roofPeakZ: -0.13,
-        roofPeakY: 0.94,
+        roofPeakY: 0.945,
         roofRearZ: -0.265,
-        roofRearY: 0.885,
+        roofRearY: 0.88,
         backlightBaseZ: -0.41,
-        backlightBaseY: 0.555,
+        backlightBaseY: 0.575,
         noseTipZ: 0.493,
-        noseTipY: 0.32,
+        noseTipY: 0.3,
         hoodMidZ: 0.335,
-        hoodMidY: 0.465,
+        hoodMidY: 0.46,
         tailTopZ: -0.478,
-        tailTopY: 0.53,
+        tailTopY: 0.545,
         rearFaceZ: -0.493,
-        deckFrontLipY: 0.365,
-        deckRearLipY: 0.515,
-        beltMidY: 0.545,
+        deckFrontLipY: 0.335,
+        deckRearLipY: 0.525,
+        beltMidY: 0.575,
       };
   }
 }
@@ -296,8 +296,8 @@ export function computeCarSurfaceMetrics(car: CarSpec): CarSurfaceMetrics {
     Math.abs(frontAxleZ - rearAxleZ) * 0.43
   );
   const visualArchR = Math.max(
-    v.wheelRadius * 1.07,
-    Math.min(v.wheelRadius * 1.155, maxSafeArchR)
+    v.wheelRadius * 1.06,
+    Math.min(v.wheelRadius * 1.115, maxSafeArchR)
   );
   const dyRatio = Math.max(
     -0.45,
@@ -346,20 +346,23 @@ export function computeCarSurfaceMetrics(car: CarSpec): CarSurfaceMetrics {
     const distR = Math.hypot(z - rearAxleZ, y - v.wheelRadius);
     const archSafe = smoothstep(visualArchR * 1.03, visualArchR * 1.28, Math.min(distF, distR));
 
-    // Lower rocker sill tuck
-    const rockerTuck = 0.055 * Math.pow(clamp01((0.26 - hNorm) / 0.26), 1.6) * archSafe;
-    // Athletic mid-door subtle scallop crease
+    // Sharper lower rocker sill undercut for planted stance
+    const rockerTuck = 0.068 * Math.pow(clamp01((0.28 - hNorm) / 0.28), 1.55) * archSafe;
+    // Crisp lower door shadow scallop creating authentic studio horizon gradient
     const doorMask =
-      smoothstep(rearAxleZ + visualArchR * 0.9, rearAxleZ + visualArchR * 1.45, z) *
-      smoothstep(frontAxleZ - visualArchR * 0.9, frontAxleZ - visualArchR * 1.45, z);
+      smoothstep(rearAxleZ + visualArchR * 0.88, rearAxleZ + visualArchR * 1.4, z) *
+      smoothstep(frontAxleZ - visualArchR * 0.88, frontAxleZ - visualArchR * 1.4, z);
     const scallop =
-      0.018 * Math.exp(-Math.pow((hNorm - 0.34) / 0.12, 2)) * doorMask * (isBoxy ? 0.3 : 1);
+      0.028 * Math.exp(-Math.pow((hNorm - 0.28) / 0.11, 2)) * doorMask * (isBoxy ? 0.35 : 1);
+    // Crisp upper shoulder character crease running front fender -> rear haunch
+    const shoulderCrease =
+      0.016 * Math.exp(-Math.pow((hNorm - 0.84) / 0.08, 2)) * (isBoxy ? 0.45 : 1);
     // Gentle mid-body convex swell
     const swell = 0.022 * Math.sin(hNorm * Math.PI);
     // Upper shoulder tumblehome roll into beltline
-    const shoulderRoll = 0.068 * Math.pow(clamp01((hNorm - 0.68) / 0.32), 1.75);
+    const shoulderRoll = 0.068 * Math.pow(clamp01((hNorm - 0.72) / 0.28), 1.75);
 
-    return 1 + swell - rockerTuck - scallop - shoulderRoll;
+    return 1 + swell + shoulderCrease - rockerTuck - scallop - shoulderRoll;
   };
 
   const evalFenderBlister = (z: number, y: number): number => {
@@ -383,10 +386,10 @@ export function computeCarSurfaceMetrics(car: CarSpec): CarSurfaceMetrics {
     const hNorm = clamp01((y - sillY) / Math.max(0.22, deckY - sillY));
     const xn = Math.min(1, Math.abs(x) / Math.max(0.1, halfW));
     const bow = frontBow * Math.pow(Math.max(0, 1 - xn * xn), 0.72);
-    // Subtle bumper aerodynamic profile: nose peak around mid-height, slight lower chin undercut & upper hood roll-back
-    const midBulge = 0.048 * Math.sin(hNorm * Math.PI);
-    const chinTuck = hNorm < 0.2 ? -0.025 * ((0.2 - hNorm) / 0.2) : 0;
-    const topRoll = hNorm > 0.78 ? -0.068 * Math.pow((hNorm - 0.78) / 0.22, 1.6) : 0;
+    // Crisp sculpted bumper profile (less pillowy, clean chin undercut & smooth hood roll-back)
+    const midBulge = 0.028 * Math.sin(hNorm * Math.PI);
+    const chinTuck = hNorm < 0.2 ? -0.032 * ((0.2 - hNorm) / 0.2) : 0;
+    const topRoll = hNorm > 0.78 ? -0.066 * Math.pow((hNorm - 0.78) / 0.22, 1.6) : 0;
     return frontTipZ - frontBow * 0.72 + bow + midBulge + chinTuck + topRoll;
   };
 
@@ -700,7 +703,14 @@ export function buildSmoothLowerBodyGeometry(
         const hoodFade = smoothstep(cowlZ, cowlZ + 0.25, z) * (1 - 0.5 * smoothstep(m.frontTipZ - 0.3, m.frontTipZ, z));
         const powerCrease = 0.015 * Math.exp(-Math.pow((absXn - 0.56) / 0.13, 2));
         const centerDome = car.visual.widebody ? 0.012 * Math.exp(-Math.pow(absXn / 0.28, 2)) : 0;
-        crown = (0.042 * Math.cos(absXn * Math.PI * 0.5) + powerCrease + centerDome) * Math.max(0.35, hoodFade);
+        // Raised muscular front fender wheel-arch crests framing the hood cleanly
+        const fenderZMask = Math.exp(-Math.pow((z - m.frontAxleZ) / (m.visualArchR * 1.15), 2));
+        const fenderCrest =
+          0.014 * fenderZMask * smoothstep(0.66, 0.76, absXn) * (1 - smoothstep(0.88, 0.96, absXn));
+        crown =
+          (0.038 * Math.cos(absXn * Math.PI * 0.5) + powerCrease + centerDome) *
+            Math.max(0.35, hoodFade) +
+          fenderCrest;
       } else if (hasBed && z > bedStartZ && z < bedEndZ && absXn < 0.84) {
         // Recessed open pickup cargo bed on Hilux 2.8 GR-S
         return [x, bedFloorY, applyEndBowToZ(m, x, bedFloorY, z)];
@@ -900,121 +910,193 @@ export function buildSmoothGreenhouseGroup(params: {
   roofMesh.castShadow = true;
   group.add(roofMesh);
 
-  // 5. Smooth Contoured Painted A-Pillars & C-Pillars + Gloss-Black B-Pillar Dividers & Beltline Trim
-  const mkPillarTube = (points: THREE.Vector3[], radius: number, mat: THREE.Material) => {
-    const curve = new THREE.CatmullRomCurve3(points);
-    const tubeGeo = new THREE.TubeGeometry(curve, 8, radius, 6, false);
-    const mesh = new THREE.Mesh(tubeGeo, mat);
+  // 5. Flush Sculpted Sheet-Metal Pillars (Ribbon Grids — ZERO round roll-cage pipes!) + Ceramic Frit Frame
+  const addFlushRibbon = (
+    steps: number,
+    mat: THREE.Material,
+    evalCenter: (t: number) => [number, number, number],
+    evalOffset: (t: number) => [number, number, number],
+    outOffset: number,
+    flip = false
+  ) => {
+    const buf = new MeshBuf();
+    const grid: number[][] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const [cx, cy, cz] = evalCenter(t);
+      const [ox, oy, oz] = evalOffset(t);
+      const xSign = cx >= 0 ? 1 : -1;
+      const id0 = buf.vert(cx - ox + xSign * outOffset, cy - oy, cz - oz);
+      const id1 = buf.vert(cx + ox + xSign * outOffset, cy + oy, cz + oz);
+      grid.push([id0, id1]);
+    }
+    for (let i = 0; i < steps; i++) {
+      buf.quad(grid[i][0], grid[i][1], grid[i + 1][1], grid[i + 1][0], flip);
+    }
+    const mesh = new THREE.Mesh(buf.toGeometry(), mat);
     mesh.castShadow = true;
+    mesh.material = mat;
     group.add(mesh);
   };
 
+  // Clone material with DoubleSide for ultra-clean thin flush sheet-metal ribbons
+  const makeDoubleSided = (mBase: THREE.Material): THREE.Material => {
+    const cloned = mBase.clone();
+    cloned.side = THREE.DoubleSide;
+    return cloned;
+  };
+  const pillarRibbonMat = makeDoubleSided(pillarMat);
+  const darkRibbonMat = makeDoubleSided(trimDarkMat);
+  const beltRibbonMat = makeDoubleSided(beltTrimMat);
+
+  // Ceramic black windshield & rear backlight outer frit borders
+  addFlushRibbon(
+    12,
+    darkRibbonMat,
+    (t) => {
+      const xn = t * 2 - 1;
+      return [xn * (topHalfW - 0.02), rfY + 0.028 * (1 - xn * xn) + 0.008, rfZ + 0.056 * (1 - xn * xn) + 0.008];
+    },
+    () => [0, 0.018, 0.012],
+    0,
+    false
+  );
+  addFlushRibbon(
+    12,
+    darkRibbonMat,
+    (t) => {
+      const xn = t * 2 - 1;
+      return [xn * (topHalfW - 0.02), rrY + 0.026 * (1 - xn * xn) + 0.008, rrZ - 0.044 * (1 - xn * xn) - 0.008];
+    },
+    () => [0, 0.018, 0.012],
+    0,
+    true
+  );
+
   for (const side of [-1, 1] as const) {
-    // Sleek contoured A-pillar hugging exact windshield curvature
-    mkPillarTube(
-      [
-        new THREE.Vector3(side * (baseHalfW - 0.008), cowlY, cowlZ),
-        new THREE.Vector3(
-          side * (lerp(baseHalfW, topHalfW, 0.5) - 0.002),
-          lerp(cowlY, rfY, 0.5) + 0.02,
-          lerp(cowlZ, rfZ, 0.5) + 0.016
-        ),
-        new THREE.Vector3(side * topHalfW, rfY + 0.008, rfZ + 0.008),
-      ],
-      0.032,
-      pillarMat
+    // Tapered body-colored sheet-metal A-pillar hugging windshield & side glass seam
+    addFlushRibbon(
+      10,
+      pillarRibbonMat,
+      (t) => {
+        const hw = lerp(baseHalfW, topHalfW, t);
+        return [
+          side * (hw - 0.004),
+          lerp(cowlY, rfY, t) + 0.018 * Math.sin(t * Math.PI) + 0.006,
+          lerp(cowlZ, rfZ, t) + 0.012,
+        ];
+      },
+      (t) => {
+        const w = lerp(0.052, 0.032, t);
+        return [0, 0.006, w];
+      },
+      side * 0.014,
+      side === -1
     );
 
-    // Roof side cantrail connecting A-pillar smoothly into C-pillar
-    mkPillarTube(
-      [
-        new THREE.Vector3(side * topHalfW, rfY + 0.008, rfZ),
-        new THREE.Vector3(side * topHalfW, rpY + 0.008, rpZ),
-        new THREE.Vector3(side * topHalfW, rrY + 0.008, rrZ),
-      ],
-      0.03,
-      pillarMat
+    // Sleek sculpted roof side cantrail blending A-pillar seamlessly into C-pillar
+    addFlushRibbon(
+      12,
+      pillarRibbonMat,
+      (t) => {
+        const z = lerp(rfZ, rrZ, t);
+        return [side * (topHalfW - 0.006), evalRoofY(z) + 0.012, z];
+      },
+      () => [0, 0.022, 0.012],
+      side * 0.018,
+      side === -1
     );
 
-    // Contoured C-pillar hugging backlight edge
-    mkPillarTube(
-      [
-        new THREE.Vector3(side * topHalfW, rrY + 0.008, rrZ),
-        new THREE.Vector3(
-          side * (lerp(baseHalfW, topHalfW, 0.5) + 0.002),
-          lerp(blY, rrY, 0.5) + 0.018,
-          lerp(blZ, rrZ, 0.5) - 0.01
-        ),
-        new THREE.Vector3(side * (baseHalfW - 0.006), blY, blZ),
-      ],
-      car.bodyType === 'pickup' ? 0.036 : 0.044,
-      pillarMat
+    // Wide sculpted sheet-metal C-pillar blending cleanly into rear quarter haunch!
+    const cWidthBase = car.bodyType === 'pickup' ? 0.068 : sig === 'proton_s70_rs' || sig === 'proton_s70_na' ? 0.14 : 0.11;
+    addFlushRibbon(
+      10,
+      pillarRibbonMat,
+      (t) => {
+        const hw = lerp(topHalfW, baseHalfW, t);
+        return [
+          side * (hw - 0.004),
+          lerp(rrY, blY, t) + 0.016 * Math.sin(t * Math.PI) + 0.005,
+          lerp(rrZ, blZ, t) - 0.008,
+        ];
+      },
+      (t) => {
+        const w = lerp(0.044, cWidthBase, Math.pow(t, 0.85));
+        return [0, 0.006, w];
+      },
+      side * 0.014,
+      side === -1
     );
 
     // Flush gloss-black B-pillar divider hugging convex door-glass curve
     const uB = 0.44;
     const zB0 = lerp(blZ, cowlZ, uB);
     const zB1 = lerp(rrZ, rfZ, uB);
-    mkPillarTube(
-      [
-        new THREE.Vector3(side * (baseHalfW - 0.006), lerp(blY, cowlY, uB), zB0),
-        new THREE.Vector3(
-          side * (lerp(baseHalfW, topHalfW, 0.5) + 0.01),
-          lerp(lerp(blY, cowlY, uB), evalRoofY(zB1), 0.5),
-          lerp(zB0, zB1, 0.5)
-        ),
-        new THREE.Vector3(side * (topHalfW - 0.004), evalRoofY(zB1), zB1),
+    const yB0 = lerp(blY, cowlY, uB);
+    const yB1 = evalRoofY(zB1);
+    addFlushRibbon(
+      8,
+      darkRibbonMat,
+      (t) => [
+        side * (lerp(baseHalfW, topHalfW, t) - 0.008 + 0.022 * Math.sin(t * Math.PI)),
+        lerp(yB0, yB1, t),
+        lerp(zB0, zB1, t),
       ],
-      0.022,
-      trimDarkMat
+      () => [0, 0, 0.042],
+      side * 0.007,
+      side === -1
     );
 
-    // Crisp chrome/black window beltline weatherstrip
-    mkPillarTube(
-      [
-        new THREE.Vector3(side * (baseHalfW + 0.004), blY + 0.012, blZ),
-        new THREE.Vector3(side * (baseHalfW + 0.006), lerp(blY, cowlY, 0.5) + 0.012, (blZ + cowlZ) * 0.5),
-        new THREE.Vector3(side * (baseHalfW + 0.004), cowlY + 0.012, cowlZ),
-      ],
-      0.011,
-      beltTrimMat
+    // Crisp chrome / gloss-black DLO lower window beltline weatherstrip
+    addFlushRibbon(
+      10,
+      beltRibbonMat,
+      (t) => [side * (baseHalfW - 0.004), lerp(blY, cowlY, t) + 0.012, lerp(blZ, cowlZ, t)],
+      () => [0, 0.012, 0],
+      side * 0.009,
+      side === -1
     );
 
     // Perodua Myvi D51A gloss-black upswept quarter-window garnish
     if (sig === 'perodua_myvi') {
-      mkPillarTube(
-        [
-          new THREE.Vector3(side * (baseHalfW + 0.002), blY + 0.025, blZ + 0.02),
-          new THREE.Vector3(side * lerp(baseHalfW, topHalfW, 0.35), lerp(blY, rrY, 0.35), lerp(blZ, rrZ, 0.35) + 0.08),
+      addFlushRibbon(
+        5,
+        darkRibbonMat,
+        (t) => [
+          side * (lerp(baseHalfW, topHalfW, t * 0.42) + 0.004),
+          lerp(blY + 0.02, lerp(blY, rrY, 0.42), t),
+          lerp(blZ + 0.02, lerp(blZ, rrZ, 0.42) + 0.08, t),
         ],
-        0.024,
-        trimDarkMat
+        (t) => [0, 0, lerp(0.055, 0.024, t)],
+        side * 0.012,
+        side === -1
       );
     }
 
     // Nissan Almera N18 floating-roof gloss-black C-pillar slash
     if (floatingRoofC) {
-      mkPillarTube(
-        [
-          new THREE.Vector3(side * (lerp(baseHalfW, topHalfW, 0.72) + 0.014), lerp(blY, rrY, 0.72), lerp(blZ, rrZ, 0.72) - 0.006),
-          new THREE.Vector3(side * (lerp(baseHalfW, topHalfW, 0.4) + 0.018), lerp(blY, rrY, 0.4), lerp(blZ, rrZ, 0.4) + 0.04),
+      addFlushRibbon(
+        5,
+        darkRibbonMat,
+        (t) => [
+          side * (lerp(baseHalfW, topHalfW, lerp(0.4, 0.78, t)) + 0.008),
+          lerp(blY, rrY, lerp(0.4, 0.78, t)) + 0.01,
+          lerp(blZ, rrZ, lerp(0.4, 0.78, t)) + lerp(0.05, -0.004, t),
         ],
-        0.02,
-        trimDarkMat
+        () => [0, 0, 0.026],
+        side * 0.018,
+        side === -1
       );
     }
 
     // Silver roof rails on Proton X50 / X70 / e.MAS 7 / SUVs
     if (car.bodyType === 'suv' && sig !== 'ev_tesla') {
-      mkPillarTube(
-        [
-          new THREE.Vector3(side * (topHalfW * 0.8), rfY + 0.036, rfZ - 0.04),
-          new THREE.Vector3(side * (topHalfW * 0.8), rpY + 0.048, rpZ),
-          new THREE.Vector3(side * (topHalfW * 0.8), rrY + 0.036, rrZ + 0.04),
-        ],
-        0.018,
-        chromeMat
-      );
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * (topHalfW * 0.8), rfY + 0.036, rfZ - 0.04),
+        new THREE.Vector3(side * (topHalfW * 0.8), rpY + 0.048, rpZ),
+        new THREE.Vector3(side * (topHalfW * 0.8), rrY + 0.036, rrZ + 0.04),
+      ]);
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.016, 6, false), chromeMat));
     }
   }
 
