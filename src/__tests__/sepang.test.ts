@@ -42,6 +42,73 @@ describe('Sepang International Circuit Track & Physics', () => {
     expect(gravel.speedPenaltyFactor).toBeLessThan(0.95);
   });
 
+  it('does NOT auto-steer through curved Sepang corners when steer = 0, and stays on track when steering into the turn', () => {
+    // Left-hand corner (positive curvature -> outside is +N / right edge)
+    let handsFreeLat = 0;
+    let handsFreeHeading = 0;
+    let minHandsFreeHeading = 0;
+    let steeredLat = 0;
+    let steeredHeading = 0;
+    const speedMs = 28;
+    const curvature = 0.015;
+    const dt = 0.025;
+
+    for (let i = 0; i < 65; i++) {
+      const noSteer = stepSepangLateral({
+        lateralM: handsFreeLat,
+        headingErrRad: handsFreeHeading,
+        steer: 0,
+        speedMs,
+        curvature,
+        tireMu: 1.2,
+        dt,
+      });
+      handsFreeLat = noSteer.lateralM;
+      handsFreeHeading = noSteer.headingErrRad;
+      minHandsFreeHeading = Math.min(minHandsFreeHeading, handsFreeHeading);
+
+      // Active left steer (steer = -1) matching track curvature
+      const steerCmd = steeredHeading < -0.02 ? -0.35 : steeredHeading > 0.02 ? 0.35 : -0.25;
+      const withSteer = stepSepangLateral({
+        lateralM: steeredLat,
+        headingErrRad: steeredHeading,
+        steer: steerCmd,
+        speedMs,
+        curvature,
+        tireMu: 1.2,
+        dt,
+      });
+      steeredLat = withSteer.lateralM;
+      steeredHeading = withSteer.headingErrRad;
+    }
+
+    // Hands-free runs straight off the outside (+N) onto kerb/gravel/barrier
+    expect(minHandsFreeHeading).toBeLessThan(-0.35);
+    expect(handsFreeLat).toBeGreaterThan(SEPANG_TRACK.roadHalfWidthM);
+
+    // Opposite steering drives off the opposite edge
+    let wrongWayLat = 0;
+    let wrongWayHeading = 0;
+    for (let i = 0; i < 40; i++) {
+      const wrong = stepSepangLateral({
+        lateralM: wrongWayLat,
+        headingErrRad: wrongWayHeading,
+        steer: 1,
+        speedMs,
+        curvature: 0,
+        tireMu: 1.2,
+        dt,
+      });
+      wrongWayLat = wrong.lateralM;
+      wrongWayHeading = wrong.headingErrRad;
+    }
+    expect(wrongWayLat).toBeGreaterThan(SEPANG_TRACK.roadHalfWidthM * 0.8);
+
+    // Active steering keeps the car comfortably inside track limits
+    expect(Math.abs(steeredLat)).toBeLessThan(SEPANG_TRACK.roadHalfWidthM * 0.75);
+    expect(Math.abs(steeredHeading)).toBeLessThan(0.2);
+  });
+
   it('persists faster Sepang lap records cleanly', () => {
     const s0 = createDefaultSave();
     const r1 = recordSepangRun(s0, { bestLapS: 72.456, rewardRm: 4100 });

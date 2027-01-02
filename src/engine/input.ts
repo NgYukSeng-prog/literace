@@ -9,6 +9,8 @@ export interface ControlSnapshot {
   shiftUpPressed: boolean;
   shiftDownPressed: boolean;
   tapTngPressed: boolean;
+  highBeam: boolean;
+  highBeamPressed: boolean;
 }
 
 export interface InputCallbacks {
@@ -29,11 +31,13 @@ export class UnifiedInputManager {
   private touchBrake = 0;
   private touchSteer = 0;
   private touchBoost = false;
+  private touchHighBeam = false;
 
   private boostTapPending = false;
   private shiftUpPending = false;
   private shiftDownPending = false;
   private tapTngPending = false;
+  private highBeamPending = false;
 
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onKeyUpBound: (e: KeyboardEvent) => void;
@@ -66,6 +70,8 @@ export class UnifiedInputManager {
           this.shiftDownPending = true;
         } else if (code === 'KeyT') {
           this.tapTngPending = true;
+        } else if (code === 'KeyF' || code === 'KeyH') {
+          this.highBeamPending = true;
         } else if (code === 'KeyC') {
           this.callbacks.onCycleCamera?.();
         } else if (code === 'KeyP' || code === 'Escape') {
@@ -89,6 +95,7 @@ export class UnifiedInputManager {
       this.touchBrake = 0;
       this.touchSteer = 0;
       this.touchBoost = false;
+      this.touchHighBeam = false;
     };
 
     window.addEventListener('keydown', this.onKeyDownBound, { passive: false });
@@ -133,6 +140,17 @@ export class UnifiedInputManager {
     this.tapTngPending = true;
   }
 
+  public setTouchHighBeam(active: boolean): void {
+    if (active && !this.touchHighBeam) {
+      this.highBeamPending = true;
+    }
+    this.touchHighBeam = active;
+  }
+
+  public triggerHighBeamTap(): void {
+    this.highBeamPending = true;
+  }
+
   public consumeSnapshot(): ControlSnapshot {
     const kbThrottle =
       this.pressedKeys.has('KeyW') || this.pressedKeys.has('ArrowUp') ? 1 : 0;
@@ -147,6 +165,8 @@ export class UnifiedInputManager {
       this.pressedKeys.has('Space') ||
       this.pressedKeys.has('KeyB') ||
       this.pressedKeys.has('ShiftRight');
+    const kbHighBeam =
+      this.pressedKeys.has('KeyF') || this.pressedKeys.has('KeyH');
 
     const snapshot: ControlSnapshot = {
       throttle: Math.max(kbThrottle, this.touchThrottle),
@@ -157,12 +177,15 @@ export class UnifiedInputManager {
       shiftUpPressed: this.shiftUpPending,
       shiftDownPressed: this.shiftDownPending,
       tapTngPressed: this.tapTngPending,
+      highBeam: kbHighBeam || this.touchHighBeam,
+      highBeamPressed: this.highBeamPending,
     };
 
     this.boostTapPending = false;
     this.shiftUpPending = false;
     this.shiftDownPending = false;
     this.tapTngPending = false;
+    this.highBeamPending = false;
     return snapshot;
   }
 
@@ -172,10 +195,12 @@ export class UnifiedInputManager {
     this.touchBrake = 0;
     this.touchSteer = 0;
     this.touchBoost = false;
+    this.touchHighBeam = false;
     this.boostTapPending = false;
     this.shiftUpPending = false;
     this.shiftDownPending = false;
     this.tapTngPending = false;
+    this.highBeamPending = false;
   }
 
   public dispose(): void {

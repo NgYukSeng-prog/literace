@@ -17,11 +17,14 @@ import {
   getTargetDistanceM,
   HIGHWAY_LANE_X,
   RNR_INTERVAL_M,
+  stepTrafficYield,
   TOLL_INTERVAL_M,
   TOLL_LANE_META,
+  tryTriggerHighBeamYield,
   type HighwayRunSummary,
   type HighwaySetupConfig,
   type TollLaneType,
+  type TrafficSignalDir,
 } from '../engine/highwayRules';
 import { UnifiedInputManager, type CameraMode } from '../engine/input';
 import {
@@ -72,6 +75,12 @@ interface SimTrafficCar extends TrafficRenderItem {
   wobbleTimer: number;
   hazardTimer: number;
   lateralVelMs: number;
+  yieldingLeft: boolean;
+  yieldDelayS: number;
+  targetLane: number;
+  targetLaneX: number;
+  signalDir: TrafficSignalDir;
+  laneYawRad: number;
 }
 
 const CAMERA_CYCLE: CameraMode[] = ['chase', 'hood', 'bumper'];
@@ -128,6 +137,7 @@ export function HighwayScreen({
     tollLanes: generateTollPlazaLanes(0) as TollLaneType[],
     activeLane: 1,
     showTngTap: false,
+    highBeamActive: false,
     emergencyHoldS: 0,
     banner: null as string | null,
     bannerTone: 'cyan' as 'cyan' | 'emerald' | 'amber' | 'rose',
@@ -206,6 +216,8 @@ export function HighwayScreen({
     let crashes = 0;
     let topSpeedKmh = 0;
     let emergencyHoldS = 0;
+    let highBeamPulseTimer = 0;
+    let highBeamHoldCheckCooldown = 0;
 
     let plazaIndex = 0;
     let nextTollZ = FIRST_TOLL_M;
@@ -236,12 +248,13 @@ export function HighwayScreen({
       let length = 4.3;
       let width = 1.8;
       let flashing = false;
-      if (lanePick === 0) {
+      // Authentic Malaysian left-hand highway roles (+X = lane 3 leftmost slow lane, -X = lane 0 rightmost fast lane)
+      if (lanePick === 3) {
         kind = id % 3 === 0 ? 'bus' : 'lorry';
         speedMs = kind === 'bus' ? 23 : 19;
         length = kind === 'bus' ? 10.6 : 7.4;
         width = kind === 'bus' ? 2.5 : 2.3;
-      } else if (lanePick === 3) {
+      } else if (lanePick === 0) {
         kind = id % 2 === 0 ? 'myvi' : 'hilux';
         speedMs = kind === 'myvi' ? 35 : 33;
         length = kind === 'hilux' ? 5.2 : 3.9;
@@ -266,6 +279,12 @@ export function HighwayScreen({
         wobbleTimer: 0,
         hazardTimer: 0,
         lateralVelMs: 0,
+        yieldingLeft: false,
+        yieldDelayS: 0,
+        targetLane: lanePick,
+        targetLaneX: HIGHWAY_LANE_X[lanePick],
+        signalDir: 0,
+        laneYawRad: 0,
       };
     };
 
@@ -336,6 +355,30 @@ export function HighwayScreen({
       if (snap.tapTngPressed) {
         cardTappedForPlaza = true;
       }
+
+      // Malaysian "Bagi High Beam" flash — signals front car to blink left & yield left
+      if (highBeamPulseTimer > 0) {
+        highBeamPulseTimer = Math.max(0, highBeamPulseTimer - dt);
+      }
+      if (highBeamHoldCheckCooldown > 0) {
+        highBeamHoldCheckCooldown = Math.max(0, highBeamHoldCheckCooldown - dt);
+      }
+      if (snap.highBeamPressed || (snap.highBeam && highBeamHoldCheckCooldown <= 0)) {
+        if (snap.highBeamPressed) {
+          highBeamPulseTimer = 0.55;
+          audio.playHighBeamClick();
+        }
+        highBeamHoldCheckCooldown = 0.45;
+        const yieldRes = tryTriggerHighBeamYield(playerX, state.distanceM, traffic);
+        if (yieldRes.status === 'yielding') {
+          setBanner('HIGH BEAM! FRONT CAR SIGNALS LEFT', 'cyan', 1.6);
+        } else if (yieldRes.status === 'already_leftmost' && snap.highBeamPressed) {
+          setBanner('CAR ALREADY IN LEFTMOST LANE', 'amber', 1.2);
+        } else if (yieldRes.status === 'left_lane_blocked' && snap.highBeamPressed) {
+          setBanner('LEFT LANE FULL — CAR CANNOT YIELD', 'amber', 1.2);
+        }
+      }
+      const highBeamActive = snap.highBeam || highBeamPulseTimer > 0;
 
       if (bannerTimer > 0) {
         bannerTimer -= dt;
@@ -458,6 +501,7 @@ export function HighwayScreen({
           t.x = Math.max(-6.8, Math.min(6.8, t.x + t.lateralVelMs * dt));
           t.lateralVelMs *= Math.exp(-dt * 6);
         }
+        stepTrafficYield(t, dt);
 
         // Recycle behind player
         if (t.z < state.distanceM - 28) {
@@ -634,6 +678,7 @@ export function HighwayScreen({
         playerEvActive: evActive,
         playerBoosting: state.boostActive,
         playerBraking: snap.brake > 0.1,
+        playerHighBeam: highBeamActive,
         tollZ: nextTollZ,
         rnrZ: nextRnrZ,
         aesZ: nextAesZ,
@@ -702,6 +747,7 @@ export function HighwayScreen({
           tollLanes,
           activeLane,
           showTngTap,
+          highBeamActive,
           emergencyHoldS,
           banner,
           bannerTone,
@@ -875,10 +921,20 @@ export function HighwayScreen({
           steeringMode={steeringMode}
           showManualPaddles={playerTuning.manualMode}
           showTngTap={hud.showTngTap}
+          showHighBeam={true}
+          highBeamActive={hud.highBeamActive}
           isEv={isEv}
           boostLabel={getBoostModeLabel(playerCar)}
           boostCharge={hud.boostCharge}
           boostActive={hud.boostActive}
+          onHighBeam={(active) => {
+            audioRef.current?.unlock();
+            inputRef.current?.setTouchHighBeam(active);
+          }}
+          onHighBeamTap={() => {
+            audioRef.current?.unlock();
+            inputRef.current?.triggerHighBeamTap();
+          }}
           onThrottle={(v) => {
             audioRef.current?.unlock();
             inputRef.current?.setTouchThrottle(v);

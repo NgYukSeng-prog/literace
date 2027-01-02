@@ -198,26 +198,37 @@ export function stepVehiclePhysics(
       if (isEv && car.hasSimulatedEShift) next.simulatedEShiftKick = 0.8;
     } else if (
       throttle <= 0.05 &&
-      next.rpm > redline * 0.54 &&
+      next.rpm > redline * 0.62 &&
       next.gear < maxGear &&
-      next.speedMs > 5.5
+      next.speedMs > 6.5
     ) {
-      // Coast-upshift on lift-off so RPM settles smoothly into cruising gear
+      // Coast-upshift on lift-off so cruising settles smoothly around 1,800-2,300 RPM
       next.gear += 1;
       next.shiftCooldownSec = 0.22;
       if (next.boostBar > 0.35) {
         next.bovTrigger = Math.max(next.bovTrigger, Math.min(1, next.boostBar / 1.6));
       }
-    } else if (throttle > 0.65 && preCoupledRpm < redline * 0.48 && next.gear > 1) {
-      // Re-throttle kickdown so pressing W again surges RPM sharply upward without shift-hunting on wide ratios
+    } else if (
+      throttle > 0.85 &&
+      preCoupledRpm < Math.max(1500, redline * 0.25) &&
+      next.gear > 1
+    ) {
+      // Only kick down when truly lugging so re-pressing W at ~2,000 RPM pulls linearly in gear
       const lowerRatio = perf.gearRatios[Math.max(0, next.gear - 2)];
       const lowerCoupledRpm =
         (next.speedMs / (2 * Math.PI * wheelR)) * 60 * lowerRatio * perf.finalDrive;
-      if (lowerCoupledRpm < redline * 0.84) {
+      if (lowerCoupledRpm < redline * 0.72) {
         next.gear -= 1;
-        next.shiftCooldownSec = 0.12;
+        next.shiftCooldownSec = 0.14;
       }
-    } else if (next.rpm < redline * 0.42 && next.gear > 1 && next.speedMs > 2) {
+    } else if (next.speedMs < 1.5 && next.gear > 1) {
+      next.gear = 1;
+      next.shiftCooldownSec = 0.08;
+    } else if (
+      preCoupledRpm < Math.max(1300, redline * 0.21) &&
+      next.gear > 1 &&
+      next.speedMs > 1.5
+    ) {
       next.gear -= 1;
       next.shiftCooldownSec = 0.08;
     }
@@ -233,39 +244,43 @@ export function stepVehiclePhysics(
   if (isEv && !car.hasSimulatedEShift) {
     targetRpm = Math.min(redline, Math.max(0, throttle > 0.05 ? coupledRpm : coupledRpm * 0.72));
   } else if (throttle > 0.05) {
-    // Torque-converter / wet-DCT slip floor keeps RPM in the 1,800-2,600 RPM meat of the torque band
-    const slipBlend = Math.max(0, 1 - next.speedMs / 14);
+    // Gentle clutch-engagement floor only near standstill (< 7 m/s) so pressing W climbs
+    // smoothly and linearly from idle/2,000 RPM instead of snapping to 4,000 RPM
+    const slipBlend = Math.max(0, 1 - next.speedMs / 7);
     const launchFloor =
-      perf.idleRpm + throttle * slipBlend * (Math.max(2300, redline * 0.44) - perf.idleRpm);
+      perf.idleRpm + throttle * slipBlend * (Math.min(1850, redline * 0.28) - perf.idleRpm);
     const loadLead =
       throttle *
-        (car.transmission === 'CVT' ? 1150 : 680) *
-        (1 - Math.min(0.65, next.speedMs / 50)) +
-      next.wheelspinRatio * 1250;
+        (car.transmission === 'CVT' ? 320 : 120) *
+        (1 - Math.min(0.65, next.speedMs / 40)) +
+      next.wheelspinRatio * 650;
     targetRpm = Math.min(
       redline * 1.02,
       Math.max(perf.idleRpm, launchFloor, coupledRpm + loadLead)
     );
   } else {
     // Off-throttle drivetrain unload: clutch smoothly releases toward idle at low speed,
-    // and unloaded coasting RPM drops noticeably as engine braking slows the vehicle.
-    const clutchFactor = Math.max(0, Math.min(1, (next.speedMs - 1.5) / 4.0));
+    // and unloaded coasting RPM drops smoothly toward ~1,500-2,200 RPM
+    const clutchFactor = Math.max(0, Math.min(1, (next.speedMs - 1.5) / 4.5));
     targetRpm = Math.min(
       redline * 1.02,
-      Math.max(perf.idleRpm, coupledRpm * 0.62 * clutchFactor)
+      Math.max(perf.idleRpm, coupledRpm * 0.72 * clutchFactor)
     );
   }
 
-  // Razor-sharp flywheel inertia: immediate needle jump on blip, crisp drop on release
+  // Realistic gradual, linear flywheel climb & smooth deceleration decay
   if (targetRpm >= state.rpm) {
-    const tauUp = 0.022;
-    next.rpm = state.rpm + (targetRpm - state.rpm) * (1 - Math.exp(-dt / tauUp));
-    if (!isEv && throttle > 0.5 && next.shiftCooldownSec <= 0) {
-      next.rpm = Math.max(next.rpm, Math.min(redline * 1.02, coupledRpm));
-    }
+    const tauUp = isEv ? 0.06 : 0.24;
+    const maxClimbPerSec = isEv ? 12000 : 2100 + next.wheelspinRatio * 1800;
+    const rawDelta = (targetRpm - state.rpm) * (1 - Math.exp(-dt / tauUp));
+    const maxStep = maxClimbPerSec * dt;
+    next.rpm = state.rpm + Math.min(rawDelta, maxStep);
   } else {
-    const tauDown = 0.145;
-    next.rpm = state.rpm + (targetRpm - state.rpm) * (1 - Math.exp(-dt / tauDown));
+    const tauDown = isEv ? 0.14 : 0.26;
+    const maxDropPerSec = isEv ? 10000 : 2800;
+    const rawDrop = (state.rpm - targetRpm) * (1 - Math.exp(-dt / tauDown));
+    const maxDrop = maxDropPerSec * dt;
+    next.rpm = state.rpm - Math.min(rawDrop, maxDrop);
   }
   next.rpm = isEv && !car.hasSimulatedEShift
     ? Math.max(0, Math.min(redline, next.rpm))

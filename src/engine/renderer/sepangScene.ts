@@ -493,6 +493,8 @@ export class SepangScene {
     const px = pt.x + pt.nx * params.lateralM;
     const pz = pt.z + pt.nz * params.lateralM;
     const yaw = Math.atan2(pt.tx, pt.tz) + params.slipAngleRad;
+    const carFx = Math.sin(yaw);
+    const carFz = Math.cos(yaw);
 
     this.playerHandle.setBraking(Boolean(params.braking));
     this.playerHandle.setRevVisuals(
@@ -514,32 +516,39 @@ export class SepangScene {
     this.smokeTimer += dt;
     if (params.smokeIntensity > 0.2 && this.smokeTimer > 0.05) {
       this.smokeTimer = 0;
-      const rearX = px - pt.tx * 1.4;
-      const rearZ = pz - pt.tz * 1.4;
+      const rearX = px - carFx * 1.4;
+      const rearZ = pz - carFz * 1.4;
       this.smokePool.emit(rearX, 0.2, rearZ, 0, 0.85, 0, 0xe2e8f0, 0.5 + params.smokeIntensity * 0.4);
     }
     this.smokePool.update(dt);
     this.sparkPool.update(dt);
     this.skyDome.mesh.position.set(px, 0, pz);
 
+    // Blend chase camera 75% track tangent + 25% car heading so misalignment into corners reads immediately
+    const camBx = pt.tx * 0.75 + carFx * 0.25;
+    const camBz = pt.tz * 0.75 + carFz * 0.25;
+    const camBLen = Math.max(1e-5, Math.hypot(camBx, camBz));
+    const bx = camBx / camBLen;
+    const bz = camBz / camBLen;
+
     const fovBoost = Math.min(24, params.speedMs * 0.25 + (params.boosting ? 8 : 0));
     if (this.cameraMode === 'hood') {
       this.camera.fov = 58 + fovBoost;
       this.camera.position.set(
-        px + pt.tx * 0.6,
+        px + carFx * 0.6,
         this.playerCar.visual.height * 0.72,
-        pz + pt.tz * 0.6
+        pz + carFz * 0.6
       );
-      this.camera.lookAt(px + pt.tx * 45, this.playerCar.visual.height * 0.62, pz + pt.tz * 45);
+      this.camera.lookAt(px + carFx * 45, this.playerCar.visual.height * 0.62, pz + carFz * 45);
     } else if (this.cameraMode === 'bumper') {
       this.camera.fov = 62 + fovBoost;
-      this.camera.position.set(px + pt.tx * 2.1, 0.6, pz + pt.tz * 2.1);
-      this.camera.lookAt(px + pt.tx * 50, 0.55, pz + pt.tz * 50);
+      this.camera.position.set(px + carFx * 2.1, 0.6, pz + carFz * 2.1);
+      this.camera.lookAt(px + carFx * 50, 0.55, pz + carFz * 50);
     } else {
       this.camera.fov = 52 + fovBoost;
       const camBack = 8.4 + Math.min(1.6, params.speedMs * 0.018);
-      this.camera.position.set(px - pt.tx * camBack, 3.25, pz - pt.tz * camBack);
-      this.camera.lookAt(px + pt.tx * 22, 1.0, pz + pt.tz * 22);
+      this.camera.position.set(px - bx * camBack, 3.25, pz - bz * camBack);
+      this.camera.lookAt(px + bx * 22, 1.0, pz + bz * 22);
     }
     this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);

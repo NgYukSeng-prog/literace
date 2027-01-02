@@ -4,6 +4,7 @@ import {
   HIGHWAY_LANE_X,
   TOLL_LANE_META,
   type TollLaneType,
+  type TrafficSignalDir,
 } from '../highwayRules';
 import type { CameraMode } from '../input';
 import { buildProceduralCar, type ProceduralCarHandle } from './carBuilder';
@@ -31,6 +32,8 @@ export interface TrafficRenderItem {
   flashing: boolean;
   wobbleTimer?: number;
   hazardTimer?: number;
+  signalDir?: TrafficSignalDir;
+  laneYawRad?: number;
 }
 
 export interface HighwaySceneOptions {
@@ -262,13 +265,16 @@ function buildTrafficMesh(kind: TrafficKind): {
   group: THREE.Group;
   wheels: THREE.Object3D[];
   headlightMat: THREE.MeshBasicMaterial;
-  hazardMat: THREE.MeshBasicMaterial;
+  leftSignalMat: THREE.MeshBasicMaterial;
+  rightSignalMat: THREE.MeshBasicMaterial;
 } {
   const group = new THREE.Group();
   const wheels: THREE.Object3D[] = [];
   const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
-  const hazardMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+  // Camera looks +Z -> +X (side = +1) is visual LEFT; -X (side = -1) is visual RIGHT
+  const leftSignalMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+  const rightSignalMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f131a, roughness: 0.88, metalness: 0.08 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ef, roughness: 0.22, metalness: 0.88 });
   const hubMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.7 });
@@ -427,9 +433,14 @@ function buildTrafficMesh(kind: TrafficKind): {
     tl.position.set(side * (bodyW * 0.34), wheelR + 0.45, -bodyLen * 0.5 - 0.02);
     group.add(tl);
 
-    const hz = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.1), hazardMat);
-    hz.position.set(side * (bodyW * 0.43), wheelR + 0.45, -bodyLen * 0.5 - 0.04);
-    group.add(hz);
+    const sigMat = side === 1 ? leftSignalMat : rightSignalMat;
+    const rearSig = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.12), sigMat);
+    rearSig.position.set(side * (bodyW * 0.44), wheelR + 0.45, -bodyLen * 0.5 - 0.03);
+    group.add(rearSig);
+
+    const frontSig = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.11), sigMat);
+    frontSig.position.set(side * (bodyW * 0.44), wheelR + 0.42, bodyLen * 0.5 + 0.03);
+    group.add(frontSig);
   }
   const plateBg = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.12), plateMat);
   plateBg.position.set(0, wheelR + 0.36, -bodyLen * 0.5 - 0.03);
@@ -469,7 +480,7 @@ function buildTrafficMesh(kind: TrafficKind): {
     wheels.push(wPivot);
   }
 
-  return { group, wheels, headlightMat, hazardMat };
+  return { group, wheels, headlightMat, leftSignalMat, rightSignalMat };
 }
 
 export class HighwayScene {
@@ -493,7 +504,8 @@ export class HighwayScene {
   private readonly tollHeaderMats: THREE.MeshBasicMaterial[] = [];
   private readonly tollGatePivots: THREE.Group[] = [];
   private readonly blockedCarGroup: THREE.Group;
-  private readonly blockedHazardMat: THREE.MeshBasicMaterial;
+  private readonly blockedLeftSignalMat: THREE.MeshBasicMaterial;
+  private readonly blockedRightSignalMat: THREE.MeshBasicMaterial;
   private readonly rnrGroup: THREE.Group;
   private readonly aesGroup: THREE.Group;
   private readonly aesBulbMat: THREE.MeshBasicMaterial;
@@ -503,7 +515,8 @@ export class HighwayScene {
     wheelAngle: number;
     kind: TrafficKind;
     headlightMat: THREE.MeshBasicMaterial;
-    hazardMat: THREE.MeshBasicMaterial;
+    leftSignalMat: THREE.MeshBasicMaterial;
+    rightSignalMat: THREE.MeshBasicMaterial;
   }> = [];
 
   private graphics: GraphicsQuality;
@@ -752,7 +765,8 @@ export class HighwayScene {
     // Stalled Car in Blocked Lane with glowing "BAKI TIDAK MENCUKUPI" board
     const blocked = buildTrafficMesh('sedan');
     this.blockedCarGroup = blocked.group;
-    this.blockedHazardMat = blocked.hazardMat;
+    this.blockedLeftSignalMat = blocked.leftSignalMat;
+    this.blockedRightSignalMat = blocked.rightSignalMat;
     const signTex = createBlockedTextTexture();
     const signBoard = new THREE.Mesh(
       new THREE.PlaneGeometry(2.8, 0.7),
@@ -827,7 +841,8 @@ export class HighwayScene {
         wheelAngle: 0,
         kind: k,
         headlightMat: built.headlightMat,
-        hazardMat: built.hazardMat,
+        leftSignalMat: built.leftSignalMat,
+        rightSignalMat: built.rightSignalMat,
       });
     }
 
@@ -913,6 +928,7 @@ export class HighwayScene {
     playerEvActive: boolean;
     playerBoosting?: boolean;
     playerBraking?: boolean;
+    playerHighBeam?: boolean;
     tollZ: number | null;
     rnrZ: number | null;
     aesZ: number | null;
@@ -943,7 +959,9 @@ export class HighwayScene {
       this.tollGroup.visible = true;
       this.tollGroup.position.z = params.tollZ;
       const blinkOn = Math.floor(performance.now() / 260) % 2 === 0;
-      this.blockedHazardMat.color.setHex(blinkOn ? 0xf59e0b : 0x451a03);
+      const blockedColor = blinkOn ? 0xf59e0b : 0x451a03;
+      this.blockedLeftSignalMat.color.setHex(blockedColor);
+      this.blockedRightSignalMat.color.setHex(blockedColor);
       for (let i = 0; i < 4; i++) {
         const target = this.gateOpenStates[i] ? 1.35 : 0;
         this.gateAngles[i] += (target - this.gateAngles[i]) * Math.min(1, dt * 8);
@@ -969,9 +987,9 @@ export class HighwayScene {
       this.aesGroup.visible = false;
     }
 
-    // Traffic pool sync (with spinning detailed alloy wheels, impact wobble & hazard blink)
+    // Traffic pool sync (with spinning alloy wheels, impact wobble & directional turn signals)
     const flashOn = Math.floor(performance.now() / 160) % 2 === 0;
-    const hazardBlink = Math.floor(performance.now() / 240) % 2 === 0;
+    const signalBlink = Math.floor(performance.now() / 170) % 2 === 0;
     for (let i = 0; i < this.trafficPool.length; i++) {
       const slot = this.trafficPool[i];
       const item = params.traffic[i];
@@ -984,12 +1002,13 @@ export class HighwayScene {
       const wobble = (item.wobbleTimer ?? 0) > 0
         ? Math.sin(performance.now() * 0.045) * Math.min(0.14, (item.wobbleTimer ?? 0) * 0.22)
         : 0;
-      slot.group.rotation.y = wobble;
+      slot.group.rotation.y = (item.laneYawRad ?? 0) + wobble;
       slot.group.rotation.z = wobble * 0.55;
       slot.headlightMat.color.setHex(item.flashing && flashOn ? 0xffffff : 0xfef9c3);
-      slot.hazardMat.color.setHex(
-        (item.hazardTimer ?? 0) > 0 && hazardBlink ? 0xf59e0b : 0x451a03
-      );
+      const leftOn = (item.signalDir === -1 || (item.hazardTimer ?? 0) > 0) && signalBlink;
+      const rightOn = (item.signalDir === 1 || (item.hazardTimer ?? 0) > 0) && signalBlink;
+      slot.leftSignalMat.color.setHex(leftOn ? 0xfbbf24 : 0x451a03);
+      slot.rightSignalMat.color.setHex(rightOn ? 0xfbbf24 : 0x451a03);
       slot.wheelAngle += (item.speedMs / 0.36) * dt;
       for (const w of slot.wheels) {
         w.rotation.x = slot.wheelAngle;
@@ -998,6 +1017,7 @@ export class HighwayScene {
 
     // Player car
     this.playerHandle.setBraking(Boolean(params.playerBraking));
+    this.playerHandle.setHighBeam(Boolean(params.playerHighBeam));
     this.playerHandle.setRevVisuals(
       params.playerRpmNorm,
       params.playerThrottle,

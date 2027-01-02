@@ -15,6 +15,7 @@ export interface ProceduralCarHandle {
   setPaint: (hex: string) => void;
   setPlate: (plateText: string) => void;
   setBraking: (braking: boolean) => void;
+  setHighBeam: (active: boolean) => void;
   setRevVisuals: (
     rpmNorm: number,
     throttle: number,
@@ -52,6 +53,32 @@ export function createPlateTexture(plateText: string): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createHighBeamGradientTexture(): THREE.CanvasTexture {
+  if (typeof document === 'undefined') {
+    const fallback = new THREE.DataTexture(new Uint8Array([224, 242, 254, 128]), 1, 1);
+    fallback.needsUpdate = true;
+    return fallback as unknown as THREE.CanvasTexture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // flipY=true: y=0 (v=1, radiusTop) is far +Z tip; y=128 (v=0, radiusBottom) is headlamp source
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0.0, 'rgba(224, 242, 254, 0.0)');
+    grad.addColorStop(0.45, 'rgba(224, 242, 254, 0.12)');
+    grad.addColorStop(0.82, 'rgba(235, 248, 255, 0.34)');
+    grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.56)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 32, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
@@ -1913,6 +1940,34 @@ export function buildProceduralCar(
     wheels.push(spinGroup);
   }
 
+  // Volumetric high-beam headlight cones fanning forward (+Z) with smooth alpha falloff
+  const highBeamCones: THREE.Mesh[] = [];
+  const highBeamTex = createHighBeamGradientTexture();
+  const highBeamConeGeo = new THREE.CylinderGeometry(1.45, 0.12, 20, 16, 1, true);
+  highBeamConeGeo.rotateX(Math.PI / 2);
+  highBeamConeGeo.translate(0, 0, 10);
+  const highBeamConeMat = new THREE.MeshBasicMaterial({
+    map: highBeamTex,
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+  for (const side of [-1, 1]) {
+    const beamX = side * outerW * 0.34;
+    const beamY = noseCenterY + 0.05;
+    const beamZ = m.evalFrontZAtX(beamX, beamY) + 0.04;
+    const cone = new THREE.Mesh(highBeamConeGeo, highBeamConeMat);
+    cone.scale.set(1.0, 0.24, 1.0);
+    cone.position.set(beamX, beamY, beamZ);
+    cone.visible = false;
+    group.add(cone);
+    highBeamCones.push(cone);
+  }
+  let highBeamOn = false;
+
   return {
     group,
     wheels,
@@ -1932,6 +1987,15 @@ export function buildProceduralCar(
       taillightMat.emissiveIntensity = braking ? 5.6 : 2.8;
       rearBarMat.emissiveIntensity = braking ? 2.8 : 1.45;
       tlGlowMat.opacity = braking ? 0.6 : 0.2;
+    },
+    setHighBeam(active: boolean) {
+      highBeamOn = active;
+      for (const cone of highBeamCones) {
+        cone.visible = active;
+      }
+      drlMat.emissiveIntensity = active ? 5.6 : 3.4;
+      projectorMat.emissiveIntensity = active ? 7.2 : 3.2;
+      hlGlowMat.opacity = active ? 0.88 : 0.22;
     },
     setRevVisuals(
       rpmNorm,
@@ -1988,7 +2052,7 @@ export function buildProceduralCar(
         );
       }
 
-      hlGlowMat.opacity = boosting ? 0.44 : 0.22;
+      hlGlowMat.opacity = highBeamOn ? 0.88 : boosting ? 0.44 : 0.22;
       void hlGlowSprites;
       void tlGlowSprites;
     },

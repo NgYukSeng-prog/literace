@@ -199,3 +199,120 @@ export function getTargetDistanceM(mode: HighwayLengthMode): number {
   if (mode === '10km') return 10000;
   return Infinity;
 }
+
+/** -1 = visual LEFT amber signal (+X), 0 = off, 1 = visual RIGHT amber signal (-X). */
+export type TrafficSignalDir = -1 | 0 | 1;
+
+export interface YieldableTrafficState {
+  id: number;
+  lane: number;
+  x: number;
+  z: number;
+  length: number;
+  yieldingLeft: boolean;
+  yieldDelayS: number;
+  targetLane: number;
+  targetLaneX: number;
+  signalDir: TrafficSignalDir;
+  laneYawRad: number;
+}
+
+export type HighBeamYieldResult =
+  | { status: 'no_target' }
+  | { status: 'already_yielding'; targetId: number }
+  | { status: 'already_leftmost'; targetId: number }
+  | { status: 'left_lane_blocked'; targetId: number }
+  | { status: 'yielding'; targetId: number; targetLane: number; targetLaneX: number };
+
+/**
+ * Evaluates Malaysian "bagi high beam": finds the closest car ahead in the player's lane,
+ * checks if the adjacent visual-LEFT lane (lane + 1, toward +X) exists and is safe,
+ * then initiates left turn-signal blink followed by a smooth lane yield.
+ */
+export function tryTriggerHighBeamYield(
+  playerX: number,
+  playerZ: number,
+  traffic: YieldableTrafficState[]
+): HighBeamYieldResult {
+  let closest: YieldableTrafficState | null = null;
+  let closestDz = Infinity;
+
+  for (const t of traffic) {
+    const dz = t.z - playerZ;
+    if (dz < 4 || dz > 88) continue;
+    if (Math.abs(t.x - playerX) >= 1.95) continue;
+    if (dz < closestDz) {
+      closestDz = dz;
+      closest = t;
+    }
+  }
+
+  if (!closest) return { status: 'no_target' };
+  if (closest.yieldingLeft) {
+    return { status: 'already_yielding', targetId: closest.id };
+  }
+
+  const currentLane = getHighwayLaneIndexFromX(closest.x);
+  if (currentLane >= HIGHWAY_LANE_X.length - 1) {
+    return { status: 'already_leftmost', targetId: closest.id };
+  }
+
+  const nextLane = currentLane + 1;
+  const nextX = HIGHWAY_LANE_X[nextLane];
+
+  for (const other of traffic) {
+    if (other.id === closest.id) continue;
+    const occupiesNextLane =
+      Math.abs(other.x - nextX) < 1.85 ||
+      (other.yieldingLeft && other.targetLane === nextLane);
+    if (!occupiesNextLane) continue;
+    const safeGapZ = (other.length + closest.length) * 0.6 + 11;
+    if (Math.abs(other.z - closest.z) < safeGapZ) {
+      return { status: 'left_lane_blocked', targetId: closest.id };
+    }
+  }
+
+  closest.yieldingLeft = true;
+  closest.yieldDelayS = 0.35;
+  closest.targetLane = nextLane;
+  closest.targetLaneX = nextX;
+  closest.signalDir = -1;
+
+  return {
+    status: 'yielding',
+    targetId: closest.id,
+    targetLane: nextLane,
+    targetLaneX: nextX,
+  };
+}
+
+/**
+ * Advances a traffic car's pre-signal pause and smooth lateral lane yield toward +X (visual left).
+ */
+export function stepTrafficYield(t: YieldableTrafficState, dt: number): void {
+  if (!t.yieldingLeft) {
+    t.laneYawRad *= Math.exp(-dt * 8);
+    if (Math.abs(t.laneYawRad) < 0.001) t.laneYawRad = 0;
+    return;
+  }
+
+  t.signalDir = -1;
+  if (t.yieldDelayS > 0) {
+    t.yieldDelayS = Math.max(0, t.yieldDelayS - dt);
+    return;
+  }
+
+  const diff = t.targetLaneX - t.x;
+  const step = Math.min(Math.abs(diff), 2.65 * dt);
+  t.x += Math.sign(diff || 1) * step;
+  t.laneYawRad += (0.095 - t.laneYawRad) * Math.min(1, dt * 8);
+
+  if (Math.abs(t.targetLaneX - t.x) <= 0.04) {
+    t.x = t.targetLaneX;
+    t.lane = t.targetLane;
+    t.yieldingLeft = false;
+    t.yieldDelayS = 0;
+    t.signalDir = 0;
+    t.laneYawRad = 0;
+  }
+}

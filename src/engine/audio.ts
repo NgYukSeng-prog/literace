@@ -698,6 +698,37 @@ export class LiteRaceAudioEngine {
     src.stop(now + 0.16);
   }
 
+  public playHighBeamClick(): void {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1850, now);
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.016);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.04);
+
+    // Subtle second relay click
+    const osc2 = this.ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(1420, now + 0.02);
+    osc2.frequency.exponentialRampToValueAtTime(760, now + 0.034);
+    const g2 = this.ctx.createGain();
+    g2.gain.setValueAtTime(0.001, now + 0.02);
+    g2.gain.linearRampToValueAtTime(0.075, now + 0.023);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    osc2.connect(g2);
+    g2.connect(this.masterGain);
+    osc2.start(now + 0.02);
+    osc2.stop(now + 0.05);
+  }
+
   public silence(): void {
     if (!this.ctx || !this.masterGain || this.disposed) return;
     const now = this.ctx.currentTime;

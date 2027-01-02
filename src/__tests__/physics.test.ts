@@ -219,30 +219,40 @@ describe('LiteRace Physics & Tuning Engine', () => {
     expect(afterTap.boostCharge).toBeGreaterThan(0.15);
   });
 
-  it('drops RPM and decelerates physically on throttle release, then climbs again on re-press', () => {
+  it('drops RPM smoothly on throttle release, then climbs gradually and linearly without jumping to 4,000 RPM', () => {
     const s70Rs = CAR_BY_ID['proton-s70-rs'];
     const tuning = getDefaultTuningForCar(s70Rs);
     const perf = computeCarPerformance(s70Rs, tuning);
 
-    let state = createInitialVehicleState(perf);
-    // 1. Hold W (throttle = 1) for 2.2s to build speed and high RPM
-    for (let i = 0; i < 110; i++) {
-      state = stepVehiclePhysics(
-        state,
+    // Standing start monotonic linear climb (does NOT snap to 4,000 RPM in 0.15s)
+    let launch = createInitialVehicleState(perf);
+    const samples: Record<number, number> = {};
+    for (let step = 1; step <= 200; step++) {
+      launch = stepVehiclePhysics(
+        launch,
         { throttle: 1, brake: 0, boostButton: false },
         s70Rs,
         tuning,
         perf,
-        0.02
+        0.01
       );
+      if (step === 15 || step === 20 || step === 60 || step === 120 || step === 200) {
+        samples[step] = launch.rpm;
+      }
     }
+    expect(samples[15]).toBeLessThan(2000);
+    expect(samples[20]).toBeLessThan(samples[60]);
+    expect(samples[60]).toBeLessThan(samples[120]);
+    expect(samples[120]).toBeLessThan(samples[200]);
+
+    // Cruise -> Release W -> RPM falls smoothly toward ~1,500-2,400 RPM
+    let state = launch;
     const peakRpm = state.rpm;
     const peakSpeed = state.speedMs;
-    expect(peakRpm).toBeGreaterThan(3800);
-    expect(peakSpeed).toBeGreaterThan(10);
+    expect(peakRpm).toBeGreaterThan(3600);
+    expect(peakSpeed).toBeGreaterThan(9);
 
-    // 2. Release W (throttle = 0) for 1.8s -> RPM & speed MUST drop physically
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 110; i++) {
       state = stepVehiclePhysics(
         state,
         { throttle: 0, brake: 0, boostButton: false },
@@ -254,21 +264,30 @@ describe('LiteRace Physics & Tuning Engine', () => {
     }
     const coastRpm = state.rpm;
     const coastSpeed = state.speedMs;
-    expect(coastRpm).toBeLessThan(peakRpm - 1000);
+    expect(coastRpm).toBeLessThan(peakRpm - 900);
+    expect(coastRpm).toBeLessThan(2600);
     expect(coastSpeed).toBeLessThan(peakSpeed - 1.5);
 
-    // 3. Re-press W (throttle = 1) for 0.8s -> RPM surges back up sharply!
-    for (let i = 0; i < 40; i++) {
+    // Re-press W -> after 0.15s RPM has NOT jumped to 4,000 RPM; climbs steadily over 2.0s
+    const reSamples: Record<number, number> = {};
+    for (let step = 1; step <= 200; step++) {
       state = stepVehiclePhysics(
         state,
         { throttle: 1, brake: 0, boostButton: false },
         s70Rs,
         tuning,
         perf,
-        0.02
+        0.01
       );
+      if (step === 15 || step === 20 || step === 60 || step === 120 || step === 200) {
+        reSamples[step] = state.rpm;
+      }
     }
-    expect(state.rpm).toBeGreaterThan(coastRpm + 800);
+    expect(reSamples[15]).toBeLessThan(coastRpm + 380);
+    expect(reSamples[15]).toBeLessThan(3200);
+    expect(reSamples[20]).toBeLessThan(reSamples[60]);
+    expect(reSamples[60]).toBeLessThan(reSamples[120]);
+    expect(reSamples[120]).toBeLessThan(reSamples[200]);
     expect(state.speedMs).toBeGreaterThan(coastSpeed);
   });
 
@@ -281,9 +300,9 @@ describe('LiteRace Physics & Tuning Engine', () => {
       const tqAt2k = evaluateTorqueCurveNm(car, tuning, perf, 2000, boostAt2k, 8);
       expect(tqAt2k).toBeGreaterThanOrEqual(perf.peakTorqueNm * 0.85);
 
-      // Standing acceleration pulls briskly right through 1,800-2,500 RPM
+      // Standing acceleration pulls briskly right through 1,800-2,500 RPM (gradual linear climb)
       let state = createInitialVehicleState(perf);
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 80; i++) {
         state = stepVehiclePhysics(
           state,
           { throttle: 1, brake: 0, boostButton: false },
@@ -296,41 +315,5 @@ describe('LiteRace Physics & Tuning Engine', () => {
       expect(state.rpm).toBeGreaterThan(2000);
       expect(state.speedMs).toBeGreaterThan(4.0);
     }
-  });
-
-  it('responds sensitively to a 0.15s throttle blip and decays smoothly within 0.6s', () => {
-    const s70Rs = CAR_BY_ID['proton-s70-rs'];
-    const tuning = getDefaultTuningForCar(s70Rs);
-    const perf = computeCarPerformance(s70Rs, tuning);
-
-    let state = createInitialVehicleState(perf);
-    const idleRpm = state.rpm;
-
-    // 0.15s throttle tap (15 * 0.01s)
-    for (let i = 0; i < 15; i++) {
-      state = stepVehiclePhysics(
-        state,
-        { throttle: 1, brake: 0, boostButton: false },
-        s70Rs,
-        tuning,
-        perf,
-        0.01
-      );
-    }
-    const afterBlipRpm = state.rpm;
-    expect(afterBlipRpm - idleRpm).toBeGreaterThanOrEqual(500);
-
-    // Release for 0.6s (60 * 0.01s)
-    for (let i = 0; i < 60; i++) {
-      state = stepVehiclePhysics(
-        state,
-        { throttle: 0, brake: 0, boostButton: false },
-        s70Rs,
-        tuning,
-        perf,
-        0.01
-      );
-    }
-    expect(state.rpm).toBeLessThan(afterBlipRpm - 350);
   });
 });

@@ -177,7 +177,7 @@ export function SepangScreen({
     let state: VehicleState = createInitialVehicleState(perf);
     let trackS = 0;
     let lateralM = 0;
-    let slipAngle = 0;
+    let headingErrRad = 0;
     let countdownClock = 3.0;
     let lastBeepInt = 4;
 
@@ -203,7 +203,7 @@ export function SepangScreen({
         scene.updateFrame({
           s: trackS,
           lateralM,
-          slipAngleRad: slipAngle,
+          slipAngleRad: headingErrRad,
           speedMs: 0,
           rpmNorm: 0,
           throttle: 0,
@@ -282,6 +282,7 @@ export function SepangScreen({
       const sample = sampleSepangAtS(trackS);
       const lat = stepSepangLateral({
         lateralM,
+        headingErrRad,
         steer: snap.steer,
         speedMs: state.speedMs,
         curvature: sample.curvature,
@@ -290,20 +291,22 @@ export function SepangScreen({
       });
 
       lateralM = lat.lateralM;
+      headingErrRad = lat.headingErrRad;
       state.speedMs *= lat.speedPenaltyFactor;
       const barrierLimit = SEPANG_TRACK.barrierHalfWidthM - 0.15;
       if (Math.abs(lateralM) >= barrierLimit && state.speedMs > 4) {
         const sideSign = Math.sign(lateralM) || 1;
         lateralM = sideSign * (barrierLimit - 0.18);
+        if ((sideSign > 0 && headingErrRad < 0) || (sideSign < 0 && headingErrRad > 0)) {
+          headingErrRad *= 0.3;
+        }
         state.speedMs *= 0.82;
         scene.emitBarrierSparks(trackS, sideSign * SEPANG_TRACK.barrierHalfWidthM, sideSign);
         audio.playScrapeSparks();
       }
-      const targetSlip = -snap.steer * 0.14 - Math.sign(sample.curvature || 1) * lat.slipRatio * 0.24;
-      slipAngle += (targetSlip - slipAngle) * Math.min(1, dt * 8);
 
       const prevS = trackS;
-      trackS = (trackS + state.speedMs * dt) % trackLen;
+      trackS = (trackS + lat.forwardProgressMs * dt) % trackLen;
       lapElapsed += dt;
 
       // Sector split detection
@@ -349,7 +352,7 @@ export function SepangScreen({
       scene.updateFrame({
         s: trackS,
         lateralM,
-        slipAngleRad: slipAngle,
+        slipAngleRad: headingErrRad,
         speedMs: state.speedMs,
         rpmNorm,
         throttle: snap.throttle,

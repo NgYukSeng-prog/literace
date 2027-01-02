@@ -250,7 +250,9 @@ export function sampleSepangAtS(s: number): TrackSample {
 
 export interface SepangLateralState {
   lateralM: number; // signed offset along track normal (-roadHalfWidth..+roadHalfWidth)
+  headingErrRad: number; // car yaw relative to track tangent (+ = visual left, - = visual right)
   lateralVelMs: number;
+  forwardProgressMs: number;
   slipRatio: number; // 0..1 cornering scrub/drift
   onKerb: boolean;
   onGravel: boolean;
@@ -259,6 +261,7 @@ export interface SepangLateralState {
 
 export function stepSepangLateral(params: {
   lateralM: number;
+  headingErrRad?: number;
   steer: number; // -1 left .. +1 right
   speedMs: number;
   curvature: number;
@@ -266,32 +269,62 @@ export function stepSepangLateral(params: {
   dt: number;
 }): SepangLateralState {
   const dt = Math.min(0.05, Math.max(0.001, params.dt));
+  const prevHeading = params.headingErrRad ?? 0;
   const absLat = Math.abs(params.lateralM);
   const onKerb = absLat > SEPANG_TRACK.roadHalfWidthM - 0.8 && absLat <= SEPANG_TRACK.kerbOuterM;
   const onGravel = absLat > SEPANG_TRACK.kerbOuterM;
 
-  const surfaceGrip = onGravel ? 0.52 : onKerb ? 0.92 : 1.0;
-  const maxLatAccel = params.tireMu * surfaceGrip * 10.6;
-  const neededLatAccel = params.speedMs * params.speedMs * params.curvature;
-  const excessAccel = Math.max(0, Math.abs(neededLatAccel) - maxLatAccel);
-  const slipRatio = Math.min(1, excessAccel / 12);
+  const surfaceGrip = onGravel ? 0.56 : onKerb ? 0.92 : 1.0;
+  const speedBlend = Math.min(1, params.speedMs / 3.5);
+  // Track tangent T = (sin θ, cos θ), normal N = (-tz, tx) points visual RIGHT.
+  // Steering right (steer = +1) rotates heading negatively (yawRate < 0) so v_N = -v*sin(heading) > 0.
+  const desiredYawRate =
+    -params.steer * (1.25 + Math.min(0.65, params.speedMs * 0.012)) * speedBlend * surfaceGrip;
+  const maxLatAccel = params.tireMu * surfaceGrip * 13.8;
+  const maxGripYawRate = maxLatAccel / Math.max(7.5, params.speedMs);
+  const yawRate = Math.sign(desiredYawRate) * Math.min(Math.abs(desiredYawRate), maxGripYawRate);
 
-  // Understeer drift pushes car outward from turn when overspeeding (+n is screen-right)
-  const driftVel = Math.sign(neededLatAccel || 1) * Math.min(11, excessAccel * 0.42);
-  const steerVel = params.steer * (5.2 + Math.min(7.5, params.speedMs * 0.14)) * surfaceGrip;
-  const lateralVelMs = steerVel + driftVel;
+  const cornerAccel = Math.abs(params.speedMs * params.speedMs * params.curvature);
+  const steerOverGrip = Math.max(0, Math.abs(desiredYawRate) - maxGripYawRate);
+  const cornerOverGrip = Math.abs(params.steer) > 0.1 ? Math.max(0, cornerAccel - maxLatAccel) : 0;
+  const slipRatio = Math.min(1, steerOverGrip / 1.1 + cornerOverGrip / 14);
+
+  const forwardProgressMs = Math.max(0, params.speedMs * Math.cos(prevHeading));
+  let nextHeading = prevHeading + (yawRate - params.curvature * forwardProgressMs) * dt;
+
+  // Straight-line micro-caster only so players don't fight 1-deg keyboard wobble on straights;
+  // corners have ZERO auto-steer!
+  if (
+    Math.abs(params.steer) < 0.05 &&
+    Math.abs(params.curvature) < 0.0012 &&
+    Math.abs(nextHeading) < 0.055
+  ) {
+    nextHeading *= Math.exp(-dt * 2.0);
+  }
+  nextHeading = Math.max(-0.95, Math.min(0.95, nextHeading));
+
+  const midHeading = (prevHeading + nextHeading) * 0.5;
+  const lateralVelMs = -params.speedMs * Math.sin(midHeading);
 
   const clampedLat = Math.max(
     -SEPANG_TRACK.barrierHalfWidthM,
     Math.min(SEPANG_TRACK.barrierHalfWidthM, params.lateralM + lateralVelMs * dt)
   );
 
+  // Deflect outbound heading back toward parallel when scraping the barrier
+  if (Math.abs(clampedLat) >= SEPANG_TRACK.barrierHalfWidthM - 0.01) {
+    if (clampedLat > 0 && nextHeading < 0) nextHeading *= 0.25;
+    if (clampedLat < 0 && nextHeading > 0) nextHeading *= 0.25;
+  }
+
   // Gentle speed scrub during heavy corner slip or gravel runoff
-  const speedPenaltyFactor = onGravel ? 0.92 : Math.max(0.95, 1 - slipRatio * 0.04);
+  const speedPenaltyFactor = onGravel ? 0.9 : Math.max(0.95, 1 - slipRatio * 0.045);
 
   return {
     lateralM: clampedLat,
+    headingErrRad: nextHeading,
     lateralVelMs,
+    forwardProgressMs,
     slipRatio,
     onKerb,
     onGravel,

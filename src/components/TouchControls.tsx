@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronUp,
   CreditCard,
+  SunMedium,
 } from 'lucide-react';
 import type { SteeringMode } from '../types';
 import { BoostButton } from './BoostButton';
@@ -14,6 +15,8 @@ interface TouchControlsProps {
   steeringMode: SteeringMode;
   showManualPaddles: boolean;
   showTngTap?: boolean;
+  showHighBeam?: boolean;
+  highBeamActive?: boolean;
   isEv: boolean;
   boostLabel: string;
   boostCharge?: number;
@@ -28,6 +31,8 @@ interface TouchControlsProps {
   onShiftUp: () => void;
   onShiftDown: () => void;
   onTapTng?: () => void;
+  onHighBeam?: (active: boolean) => void;
+  onHighBeamTap?: () => void;
 }
 
 export function TouchControls({
@@ -35,6 +40,8 @@ export function TouchControls({
   steeringMode,
   showManualPaddles,
   showTngTap = false,
+  showHighBeam = false,
+  highBeamActive = false,
   isEv,
   boostLabel,
   boostCharge = 1,
@@ -49,6 +56,8 @@ export function TouchControls({
   onShiftUp,
   onShiftDown,
   onTapTng,
+  onHighBeam,
+  onHighBeamTap,
 }: TouchControlsProps) {
   const [gasHeld, setGasHeld] = useState(false);
   const [brakeHeld, setBrakeHeld] = useState(false);
@@ -111,16 +120,61 @@ export function TouchControls({
     onSteer(0);
   };
 
+  const renderHighBeamBtn = (compactLeft: boolean) => (
+    <button
+      type="button"
+      aria-label="Flash High Beam (F)"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        onHighBeamTap?.();
+        onHighBeam?.(true);
+      }}
+      onPointerUp={(e) => {
+        e.preventDefault();
+        onHighBeam?.(false);
+      }}
+      onPointerCancel={() => onHighBeam?.(false)}
+      onPointerLeave={() => onHighBeam?.(false)}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`touch-lock cursor-pointer items-center justify-center border-2 backdrop-blur-md transition-all select-none active:scale-95 ${
+        compactLeft
+          ? 'flex h-11 w-[120px] gap-1.5 rounded-2xl sm:hidden'
+          : 'hidden h-12 w-20 flex-row gap-1.5 rounded-2xl sm:flex [@media(max-height:500px)]:h-10 [@media(max-height:500px)]:w-14'
+      } ${
+        highBeamActive
+          ? 'border-sky-200 bg-sky-300 text-slate-950 shadow-[0_0_24px_rgba(125,211,252,0.9)]'
+          : 'border-sky-400/75 bg-slate-950/80 text-sky-200 shadow-lg hover:border-sky-300'
+      }`}
+    >
+      <SunMedium className="h-4 w-4 shrink-0" />
+      <span className="flex flex-col items-center leading-none sm:items-start">
+        <span className="text-[9px] font-black tracking-wider uppercase">BEAM</span>
+        <span
+          className={`mt-0.5 hidden rounded px-1 text-[7px] font-black uppercase sm:inline ${
+            highBeamActive ? 'bg-slate-950/25 text-slate-950' : 'bg-slate-800 text-sky-200'
+          }`}
+        >
+          F / H
+        </span>
+      </span>
+    </button>
+  );
+
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-end safe-pad-bottom safe-pad-x pb-2 sm:pb-3">
       {/* Clean 3.5s Auto-Fading Race Start Control Hint (top-center clear of tachometer dial) */}
       {hintVisible && (
         <div className="pointer-events-none fixed top-14 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-600/60 bg-slate-950/85 px-3.5 py-1 text-center text-[10px] font-bold tracking-wide text-slate-100 shadow-lg backdrop-blur-md">
           {isTouchDevice
-            ? 'Hold GAS · Tap or Hold 🔥 BOOST when glowing'
-            : showSteering
-              ? 'W / ↑ Gas · A / D Steer · SPACE / B or Click BOOST'
-              : 'W / ↑ Gas · SPACE / B or Click BOOST'}
+            ? showHighBeam
+              ? 'Hold GAS · Tap BEAM to flash cars left · BOOST'
+              : 'Hold GAS · Tap or Hold 🔥 BOOST when glowing'
+            : showHighBeam
+              ? 'W / ↑ Gas · A / D Steer · F High Beam (Yield Left) · SPACE BOOST'
+              : showSteering
+                ? 'W / ↑ Gas · A / D Steer · SPACE / B or Click BOOST'
+                : 'W / ↑ Gas · SPACE / B or Click BOOST'}
         </div>
       )}
 
@@ -145,6 +199,7 @@ export function TouchControls({
       <div className="flex items-end justify-between gap-2">
         {/* LEFT THUMB ZONE */}
         <div className="pointer-events-auto flex flex-col items-start gap-1.5">
+          {showHighBeam && renderHighBeamBtn(true)}
           {showManualPaddles && (
             <button
               type="button"
@@ -238,6 +293,8 @@ export function TouchControls({
                 <span>UP</span>
               </button>
             )}
+
+            {showHighBeam && renderHighBeamBtn(false)}
 
             {/* Prominent Unmistakable Glowing Boost Button with SVG Radial Charge Ring */}
             <BoostButton

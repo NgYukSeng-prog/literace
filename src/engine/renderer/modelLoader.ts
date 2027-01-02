@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CarSpec } from '../../types';
 import {
   createContactShadowTexture,
+  createHighBeamGradientTexture,
   createPlateTexture,
   type ProceduralCarHandle,
 } from './carBuilder';
@@ -330,6 +331,34 @@ export async function tryLoadGlbCar(
   rearPlate.rotation.y = Math.PI;
   root.add(rearPlate);
 
+  // Volumetric high-beam cones fanning forward (+Z) so custom .glb cars also flash cleanly
+  const highBeamCones: THREE.Mesh[] = [];
+  const highBeamTex = createHighBeamGradientTexture();
+  const highBeamConeGeo = new THREE.CylinderGeometry(1.45, 0.12, 20, 16, 1, true);
+  highBeamConeGeo.rotateX(Math.PI / 2);
+  highBeamConeGeo.translate(0, 0, 10);
+  const highBeamConeMat = new THREE.MeshBasicMaterial({
+    map: highBeamTex,
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+  for (const side of [-1, 1]) {
+    const cone = new THREE.Mesh(highBeamConeGeo, highBeamConeMat);
+    cone.scale.set(1.0, 0.24, 1.0);
+    cone.position.set(
+      side * car.visual.width * 0.34,
+      Math.max(0.55, finalSize.y * 0.42),
+      halfLen + 0.04
+    );
+    cone.visible = false;
+    root.add(cone);
+    highBeamCones.push(cone);
+  }
+
   return {
     group: root,
     wheels,
@@ -346,6 +375,11 @@ export async function tryLoadGlbCar(
     },
     setBraking() {
       // Preserves GLB tail materials cleanly
+    },
+    setHighBeam(active: boolean) {
+      for (const cone of highBeamCones) {
+        cone.visible = active;
+      }
     },
     setRevVisuals(rpmNorm, throttle, _boostBar, flameIntensity) {
       const shakeAmp = Math.max(0, throttle * rpmNorm * 0.005 + flameIntensity * 0.008);
